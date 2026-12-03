@@ -1,6 +1,18 @@
 This app will ignore the HTTP_PROXY and HTTPS_PROXY environment variables, as it does not use HTTP
 to connect to the database.
 
+### Supported MongoDB Versions
+
+This app uses PyMongo 4.20, which supports MongoDB server 4.4 and later.
+
+### Connecting
+
+The **host** can be a host name with a port (for example `mongodb.example.com:27017`) or a MongoDB
+connection string (for example `mongodb://mongodb.example.com:27017/?authSource=admin`). A username
+and password in the connection string are used when the **username** and **password** fields are
+blank; when the fields are set, they are used instead. **auth_fields** takes a JSON object of other
+PyMongo client options, for example `{"authSource": "admin", "tls": true}`.
+
 ### On Creating New Databases and Collections
 
 When creating a new asset, you must specify something for the **database** parameter, which will be
