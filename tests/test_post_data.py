@@ -119,15 +119,14 @@ def test_server_rejecting_the_document_fails(mongo, soar, asset, monkeypatch) ->
     )
 
 
-def test_failed_post_keeps_its_parameters_and_a_failed_status(
-    mongo, soar, asset
-) -> None:
+def test_failed_post_keeps_its_parameters_and_stores_no_row(mongo, soar, asset) -> None:
     result = post_data_action(_params('{"a": not json}'), soar, asset)
 
     assert isinstance(result, ActionResult)
     assert result.get_status() is False
     assert result.get_param() == {"collection": COLLECTION, "data": '{"a": not json}'}
-    assert result.get_data() == [{"status": "failed"}]
+    # As legacy: no row, so data.*._id never holds None
+    assert result.get_data() == []
 
 
 def test_successful_post_returns_the_output_rows(mongo, soar, asset) -> None:

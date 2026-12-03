@@ -20,7 +20,6 @@ from ..asset import Asset
 from ..consts import (
     COLLECTION_CEF_TYPE,
     POST_DATA_SUCCESS,
-    STATUS_FAILED,
     STATUS_SUCCESS,
 )
 from ..mongodb_client import (
@@ -47,9 +46,9 @@ class PostDataOutput(DocumentOutput):
         alias="_id", example_values=[EXAMPLE_OBJECT_ID, 1], column_name="New IDs"
     )
     # Legacy's Status column showed the action status; SDK tables only show output
-    # fields, so it is stored on each row: "success", or "failed" when it fails
+    # fields, so it is stored on each new-document row
     status: str | None = OutputField(
-        example_values=[STATUS_SUCCESS, STATUS_FAILED], column_name="Status"
+        example_values=[STATUS_SUCCESS], column_name="Status"
     )
 
 
@@ -88,4 +87,6 @@ def post_data_action(params: PostDataParams, soar: SOARClient, asset: Asset):
     try:
         return post_data(params, soar, asset)
     except ActionFailure as e:
-        return failed_result("post data", params, e, data={"status": STATUS_FAILED})
+        # No data row, as legacy: a row without _id would put None into
+        # data.*._id, which playbooks feed into later filters
+        return failed_result("post data", params, e)

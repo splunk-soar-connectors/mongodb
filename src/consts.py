@@ -16,9 +16,8 @@
 # contextual actions can pass a collection name on (same as legacy).
 COLLECTION_CEF_TYPE = "mongodb collection"
 
-# Used by post data for its Status table column ("success" or "failed").
+# Used by post data for its Status table column.
 STATUS_SUCCESS = "success"
-STATUS_FAILED = "failed"
 
 # Action messages, word for word from legacy: the app tests and playbooks may
 # match on them.
