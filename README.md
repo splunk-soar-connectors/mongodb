@@ -4,12 +4,24 @@ Publisher: Splunk <br>
 Connector Version: 2.0.13 <br>
 Product Vendor: MongoDB <br>
 Product Name: MongoDB <br>
-Minimum Product Version: 6.3.0
+Minimum Product Version: 7.0.0
 
 This app supports CRUD operations in a MongoDB database
 
 This app will ignore the HTTP_PROXY and HTTPS_PROXY environment variables, as it does not use HTTP
 to connect to the database.
+
+### Supported MongoDB Versions
+
+This app uses PyMongo 4.20, which supports MongoDB server 4.4 and later.
+
+### Connecting
+
+The **host** can be a host name with a port (for example `mongodb.example.com:27017`) or a MongoDB
+connection string (for example `mongodb://mongodb.example.com:27017/?authSource=admin`). A username
+and password in the connection string are used when the **username** and **password** fields are
+blank; when the fields are set, they are used instead. **auth_fields** takes a JSON object of other
+PyMongo client options, for example `{"authSource": "admin", "tls": true}`.
 
 ### On Creating New Databases and Collections
 
@@ -30,6 +42,38 @@ appropriate python modules (i.e. pymongo) then you can serialize python dictiona
 appropriate string in your playbook code. If that approach isn't possible, the result data from
 **get data** will contain the appropriate representations, as well, which can be used as reference
 for future actions.
+
+### Make Request
+
+MongoDB has no HTTP API, so **make request** runs a
+[database command](https://www.mongodb.com/docs/manual/reference/command/) on the asset's database
+instead of sending an HTTP request:
+
+- **endpoint**: the command name, for example `count`, `find`, `aggregate`, `distinct` or
+  `dbStats`.
+- **body**: the rest of the command as a BSON string (MongoDB Extended JSON, see BSON Strings above), for
+  example `{"count": "mycollection", "query": {"status": "open"}}` or
+  `{"aggregate": "mycollection", "pipeline": [{"$match": {"status": "open"}}], "cursor": {}}`
+  (aggregate needs `cursor`). The command's own value (`"mycollection"` here) defaults to `1`
+  when left out, so `dbStats` needs no body.
+- **http_method**: `GET` runs only read-only commands: find, aggregate (without `$out` or
+  `$merge`), count, distinct, listCollections, listIndexes, dbStats, collStats, ping, buildInfo,
+  hello, connectionStatus and serverStatus. `POST` runs any command the asset's MongoDB user is
+  allowed to run, including commands that change or delete data.
+- **timeout**: a time limit for the command, in seconds. When blank, the asset's settings apply.
+- **headers** and **query_parameters** are not used and fail the action when set. **verify_ssl**
+  is not used; TLS is set on the asset.
+
+The server's reply is returned in **response_body** as MongoDB Extended JSON, and **status_code**
+is 200. A command the server rejects fails the action with the server's message, and so does a
+write whose reply lists `writeErrors` or a `writeConcernError` (for example an insert with a
+duplicate `_id`). GET reads follow the read preference set on the asset. A `find` or `aggregate`
+reply holds only the first batch of results (up to 101 documents by default); use **get data** to
+read a whole collection.
+
+POST can run any command the asset's MongoDB user is allowed to run, including commands that
+drop collections or manage users, so give the asset a MongoDB user with only the roles your
+playbooks need.
 
 ## PyMongo
 
@@ -56,7 +100,8 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 [get data](#action-get-data) - Get data from the database <br>
 [update data](#action-update-data) - Update documents which match a given filter <br>
 [delete data](#action-delete-data) - Delete documents which match a given filter <br>
-[list tables](#action-list-tables) - List all the collections in the database
+[list tables](#action-list-tables) - List all the collections in the database <br>
+[make request](#action-make-request) - Run a MongoDB database command on the asset's database. GET runs read-only commands; POST runs any command.
 
 ## action: 'test connectivity'
 
@@ -65,13 +110,20 @@ Validate the asset configuration for connectivity using supplied configuration
 Type: **test** <br>
 Read only: **True**
 
+Basic test for app.
+
 #### Action Parameters
 
 No parameters are required for this action
 
 #### Action Output
 
-No Output
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
 
 ## action: 'post data'
 
@@ -91,13 +143,13 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success |
-action_result.parameter.collection | string | `mongodb collection` | collection3 |
-action_result.parameter.data | string | | {"column1": "value1", "column2": "value2", "\_id": 1} [{"col1": "val1"}, {"col1": "val1"}] {"column1": "value1", "column2": "value2"} |
-action_result.data.\*.\_id | numeric | | 1 |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.collection | string | `mongodb collection` | |
+action_result.parameter.data | string | | |
+action_result.data.\*.\_id | string | | 5a345b47f059c578423564b4 1 |
 action_result.data.\*.\_id.$oid | string | | 5a345b47f059c578423564b4 |
-action_result.summary | string | | |
-action_result.message | string | | Successfully added to database |
+action_result.data.\*.status | string | | success |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -121,13 +173,14 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success |
-action_result.parameter.collection | string | `mongodb collection` | collection3 |
-action_result.parameter.filter | string | | {"\_id": {"$oid": "5a345b47f059c578423564b4"}} |
-action_result.data.\*.\_id | string | | 1 |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.collection | string | `mongodb collection` | |
+action_result.parameter.filter | string | | |
+action_result.data.\*.\_id | string | | 5a345b47f059c578423564b4 |
 action_result.data.\*.\_id.$oid | string | | 5a345b47f059c578423564b4 |
-action_result.summary | string | | |
-action_result.message | string | | Successfully got data |
+action_result.summary.total_records | numeric | | 1 |
+action_result.summary.message | string | | Successfully got data |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -152,12 +205,14 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success |
-action_result.parameter.collection | string | `mongodb collection` | collection3 |
-action_result.parameter.filter | string | | {"\_id": {"$oid":"5a345190f059c57581d754f0"}} |
-action_result.parameter.update | string | | {"$set": {"column1": "updated value 1 (again)"}} |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.collection | string | `mongodb collection` | |
+action_result.parameter.filter | string | | |
+action_result.parameter.update | string | | |
+action_result.data.\*.message | string | | Successfully updated data |
+action_result.data.\*.modified_count | numeric | | 1 |
 action_result.summary.modified_count | numeric | | 1 |
-action_result.message | string | | Successfully updated data |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -181,11 +236,13 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success |
-action_result.parameter.collection | string | `mongodb collection` | collection3 |
-action_result.parameter.filter | string | | {"\_id": {"$oid":"5a345b47f059c578423564b4"}} |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.collection | string | `mongodb collection` | |
+action_result.parameter.filter | string | | |
+action_result.data.\*.message | string | | Successfully deleted data |
+action_result.data.\*.deleted_count | numeric | | 1 |
 action_result.summary.deleted_count | numeric | | 1 |
-action_result.message | string | | Successfully deleted data |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -204,10 +261,48 @@ No parameters are required for this action
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success |
+action_result.status | string | | success failure |
+action_result.message | string | | |
 action_result.data.\*.collection | string | `mongodb collection` | testcollect |
-action_result.summary | string | | |
-action_result.message | string | | Successfully listed collections |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
+
+## action: 'make request'
+
+Run a MongoDB database command on the asset's database. GET runs read-only commands; POST runs any command.
+
+Type: **generic** <br>
+Read only: **False**
+
+'make request' action for the app. Used to handle arbitrary HTTP requests with the app's asset
+
+#### Action Parameters
+
+PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
+--------- | -------- | ----------- | ---- | --------
+**http_method** | required | GET runs a read-only command (find, aggregate without $out or $merge, count, distinct, listCollections, listIndexes, dbStats, collStats, ping, buildInfo, hello, connectionStatus, serverStatus). POST runs any command the asset's MongoDB user is allowed to run. | string | |
+**endpoint** | required | MongoDB database command to run on the asset's database, for example 'count', 'find', 'aggregate', 'distinct' or 'dbStats'. | string | |
+**headers** | optional | Not used for MongoDB commands. Setting it fails the action. | string | |
+**query_parameters** | optional | Not used for MongoDB commands. Setting it fails the action. | string | |
+**body** | optional | The rest of the command, as a MongoDB Extended JSON object, for example {"count": "mycollection", "query": {"status": "open"}} or {"aggregate": "mycollection", "pipeline": [...], "cursor": {}} (aggregate needs cursor). The command's own value (here "mycollection") defaults to 1 when left out. | string | |
+**timeout** | optional | Time limit for the command, in seconds. Leave blank to use the asset's settings. | numeric | |
+**verify_ssl** | optional | Not used for MongoDB commands. TLS is set on the asset, in the Host or in the JSON String for Other Authentication Fields. | boolean | |
+
+#### Action Output
+
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.http_method | string | | |
+action_result.parameter.endpoint | string | | |
+action_result.parameter.headers | string | | |
+action_result.parameter.query_parameters | string | | |
+action_result.parameter.body | string | | |
+action_result.parameter.timeout | numeric | | |
+action_result.parameter.verify_ssl | boolean | | |
+action_result.data.\*.status_code | numeric | | 200 404 500 |
+action_result.data.\*.response_body | string | | {"key": "value"} |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
