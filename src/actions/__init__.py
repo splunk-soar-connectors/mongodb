@@ -11,12 +11,14 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from soar_sdk.action_results import MakeRequestOutput
 from soar_sdk.app import App
 
 from ..views.get_data import display_query_results
 from .delete_data import DeleteDataOutput, DeleteDataSummary, delete_data_action
 from .get_data import GetDataOutput, GetDataSummary, get_data_action
 from .list_tables import list_tables
+from .make_request import make_request_action
 from .post_data import PostDataOutput, post_data_action
 from .update_data import UpdateDataOutput, UpdateDataSummary, update_data_action
 
@@ -81,4 +83,7 @@ def register_actions(app: App) -> App:
         read_only=True,
         render_as="table",
     )
+    # New in the SDK app: the SDK's standard make request action, mapped onto
+    # MongoDB database commands (see actions/make_request.py)
+    app.make_request(output_class=MakeRequestOutput)(make_request_action)
     return app

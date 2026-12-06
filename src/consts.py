@@ -34,6 +34,32 @@ DELETE_DATA_SUCCESS = "Successfully deleted data"
 # Used by src/actions/list_tables.py.
 LIST_TABLES_SUCCESS = "Successfully listed collections"
 
+# Used by src/actions/make_request.py. MongoDB has no HTTP API: GET runs a
+# read-only database command and POST runs any command.
+MAKE_REQUEST_METHODS = ("GET", "POST")
+# Reported as status_code when the command ran (a failed command fails the action)
+MAKE_REQUEST_STATUS_CODE = 200
+# Commands GET may run, in lower case. They only read data or server status.
+MAKE_REQUEST_READ_ONLY_COMMANDS = frozenset(
+    {
+        "aggregate",
+        "buildinfo",
+        "collstats",
+        "connectionstatus",
+        "count",
+        "dbstats",
+        "distinct",
+        "find",
+        "hello",
+        "listcollections",
+        "listindexes",
+        "ping",
+        "serverstatus",
+    }
+)
+# Aggregation stages that write their results to a collection
+MAKE_REQUEST_WRITE_STAGES = frozenset({"$out", "$merge"})
+
 # Used by src/mongodb_client.py: the command test connectivity sends to check the
 # server answers. Every MongoDB version supports it.
 PING_COMMAND = "ping"

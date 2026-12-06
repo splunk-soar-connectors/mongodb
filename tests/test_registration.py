@@ -33,7 +33,7 @@ def _columns(identifier: str) -> list[tuple[str, str]]:
     return [(f["column_name"], f["data_path"]) for f in fields]
 
 
-def test_app_has_the_legacy_actions() -> None:
+def test_app_has_the_legacy_actions_and_make_request() -> None:
     assert set(app.actions_manager.get_actions()) == {
         "test_connectivity",
         "post_data",
@@ -41,7 +41,22 @@ def test_app_has_the_legacy_actions() -> None:
         "update_data",
         "delete_data",
         "list_tables",
+        # New in the SDK app
+        "make_request",
     }
+
+
+def test_make_request_takes_get_or_post_and_returns_status_and_body() -> None:
+    action = _action("make_request")
+
+    assert action["action"] == "make request"
+    assert action["type"] == "generic"
+    assert action["read_only"] is False
+    assert action["parameters"]["http_method"]["value_list"] == ["GET", "POST"]
+    assert {
+        "action_result.data.*.status_code",
+        "action_result.data.*.response_body",
+    } <= _datapaths("make_request")
 
 
 @pytest.mark.parametrize(
