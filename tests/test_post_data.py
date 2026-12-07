@@ -67,7 +67,7 @@ def test_post_reads_extended_json(mongo, soar, asset) -> None:
     post_data(_params('{"_id": {"$oid": "5a345b47f059c578423564b4"}}'), soar, asset)
 
     assert mongo.database()[COLLECTION].find_one()["_id"] == ObjectId(
-        "5a345b47f059c578423564b4"
+        "5a345b47f059c578423564b4"  # pragma: allowlist secret
     )
 
 

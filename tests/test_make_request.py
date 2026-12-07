@@ -26,6 +26,7 @@ import pytest
 from bson import ObjectId
 from pymongo import _csot
 from pymongo.errors import OperationFailure
+from pymongo.read_preferences import SecondaryPreferred
 from soar_sdk.exceptions import ActionFailure
 
 from src.actions.make_request import (
@@ -34,11 +35,14 @@ from src.actions.make_request import (
     make_request_action,
 )
 
-from src.consts import MAKE_REQUEST_READ_ONLY_COMMANDS
+from src.consts import (
+    MAKE_REQUEST_CLOSE_CURSOR_TIMEOUT,
+    MAKE_REQUEST_READ_ONLY_COMMANDS,
+)
 
 from .conftest import raise_error
 
-OID = "65a1b2c3d4e5f60718293a4b"
+OID = "65a1b2c3d4e5f60718293a4b"  # pragma: allowlist secret
 
 
 def _params(**overrides: Any) -> MongoMakeRequestParams:
@@ -434,11 +438,55 @@ def test_write_concern_error_fails_the_action(reply, soar, asset) -> None:
         )
 
 
-def test_get_uses_the_assets_read_preference(reply, soar, asset) -> None:
+def test_bulk_write_errors_fail_the_action(reply, soar, asset) -> None:
+    # bulkWrite (MongoDB 8.0+) answers ok: 1 and counts failures in nErrors
+    reply.update(
+        nErrors=1,
+        nInserted=0,
+        cursor={
+            "id": 0,
+            "ns": "admin.$cmd.bulkWrite",
+            "firstBatch": [
+                {"ok": 0.0, "idx": 0, "code": 11000, "errmsg": "E11000 duplicate key"}
+            ],
+        },
+    )
+
+    with pytest.raises(
+        ActionFailure,
+        match=r"bulkWrite command: 1 operation\(s\) failed, the first with: E11000",
+    ):
+        make_request(
+            _params(
+                endpoint="bulkWrite",
+                body='{"ops": [{"insert": 0, "document": {"_id": 1}}], '
+                '"nsInfo": [{"ns": "soar.people"}]}',
+            ),
+            soar,
+            asset,
+        )
+
+
+def test_bulk_write_without_errors_succeeds(reply, soar, asset) -> None:
+    reply.update(nErrors=0, nInserted=1, cursor={"id": 0, "ns": "x", "firstBatch": []})
+
+    output = make_request(_params(endpoint="bulkWrite"), soar, asset)
+
+    assert output.status_code == 200
+
+
+def test_get_uses_the_assets_read_preference(reply, monkeypatch, soar, asset) -> None:
+    # mongomock ignores readPreference in the client options, so set it here
+    monkeypatch.setattr(
+        mongomock.Database,
+        "read_preference",
+        property(lambda self: SecondaryPreferred()),
+    )
+
     make_request(_params(http_method="GET", endpoint="dbStats"), soar, asset)
 
     [(_, _, kwargs)] = reply["_calls"]
-    assert "read_preference" in kwargs
+    assert kwargs["read_preference"] == SecondaryPreferred()
 
 
 def test_post_reads_from_the_primary(reply, soar, asset) -> None:
@@ -459,12 +507,14 @@ def test_open_cursor_is_closed(reply, soar, asset) -> None:
         asset,
     )
 
-    [_, (name, args, kwargs)] = reply["_calls"]
+    # Sent with the same read preference as the find, so it reaches that server
+    [(_, _, find_kwargs), (name, args, kwargs)] = reply["_calls"]
     assert (name, args, kwargs) == (
         "killCursors",
         ("people.archive",),
-        {"cursors": [123456]},
+        {"cursors": [123456], **find_kwargs},
     )
+    assert "read_preference" in kwargs
     # The reply still has the first batch
     assert json.loads(output.response_body)["cursor"]["firstBatch"] == [{"a": 1}]
 
@@ -479,6 +529,27 @@ def test_exhausted_cursor_is_not_closed_again(reply, soar, asset) -> None:
     )
 
     assert len(reply["_calls"]) == 1
+
+
+def test_closing_a_cursor_has_a_short_time_limit(
+    mongo, monkeypatch, soar, asset
+) -> None:
+    # A command that already ran must not wait on an unreachable server
+    limits = []
+
+    def fake_command(self, command, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        limits.append((command, _csot.get_timeout()))
+        return {"ok": 1.0, "cursor": {"id": 7, "ns": "soar.people", "firstBatch": []}}
+
+    monkeypatch.setattr(mongomock.Database, "command", fake_command)
+
+    make_request(
+        _params(http_method="GET", endpoint="find", body='{"find": "people"}'),
+        soar,
+        asset,
+    )
+
+    assert limits[1] == ("killCursors", MAKE_REQUEST_CLOSE_CURSOR_TIMEOUT)
 
 
 def test_failure_to_close_a_cursor_is_ignored(mongo, monkeypatch, soar, asset) -> None:

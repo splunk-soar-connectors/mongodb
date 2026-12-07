@@ -30,7 +30,7 @@ from src import mongodb_client
 
 # Not real credentials. Tests use them to check where they are (and are not) sent.
 FAKE_USERNAME = "soar-test"
-FAKE_PASSWORD = "fake-test-password"
+FAKE_PASSWORD = "fake-test-password"  # pragma: allowlist secret
 
 HOST = "mongodb://mongo.example:27017"
 DATABASE = "soar"

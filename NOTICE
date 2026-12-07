@@ -114,7 +114,7 @@ Please navigate to https://github.com/pallets/click/ to obtain a copy of the lic
 
 Library: colorclass - 2.2.2
 Homepage: https://github.com/matthewdeanmartin/colorclass
-License: MIT License; MIT
+License: MIT; MIT License
 License Text:
 
 Please navigate to https://github.com/matthewdeanmartin/colorclass to obtain a copy of the license.
@@ -186,7 +186,7 @@ Please navigate to https://github.com/TeamMsgExtractor/msg-extractor to obtain a
 
 Library: h11 - 0.16.0
 Homepage: https://github.com/python-hyper/h11
-License: MIT License; MIT
+License: MIT; MIT License
 License Text:
 
 Please navigate to https://github.com/python-hyper/h11 to obtain a copy of the license.
@@ -240,7 +240,7 @@ Please navigate to https://github.com/authlib/joserfc to obtain a copy of the li
 
 Library: lark - 1.3.1
 Homepage: https://github.com/lark-parser/lark
-License: MIT License; MIT
+License: MIT; MIT License
 License Text:
 
 Please navigate to https://github.com/lark-parser/lark to obtain a copy of the license.
@@ -267,7 +267,7 @@ Please navigate to https://github.com/executablebooks/mdurl to obtain a copy of 
 
 Library: msoffcrypto-tool - 6.1.0
 Homepage: https://github.com/nolze/msoffcrypto-tool
-License: MIT License; MIT
+License: MIT; MIT License
 License Text:
 
 Please navigate to https://github.com/nolze/msoffcrypto-tool to obtain a copy of the license.
@@ -312,7 +312,7 @@ Please navigate to https://python-path-specification.readthedocs.io/en/latest/in
 
 Library: pcodedmp - 1.2.6
 Homepage: https://github.com/bontchev/pcodedmp
-License: GNU General Public License v3 (GPLv3); GPL
+License: GPL; GNU General Public License v3 (GPLv3)
 License Text:
 
 Please navigate to https://github.com/bontchev/pcodedmp to obtain a copy of the license.
@@ -321,7 +321,7 @@ Please navigate to https://github.com/bontchev/pcodedmp to obtain a copy of the 
 
 Library: pluggy - 1.7.0
 Homepage: https://github.com/pytest-dev/pluggy
-License: MIT License; MIT
+License: MIT; MIT License
 License Text:
 
 Please navigate to https://github.com/pytest-dev/pluggy to obtain a copy of the license.
@@ -393,7 +393,7 @@ Please navigate to http://stromberg.dnsalias.org/~strombrg/red-black-tree-mod/ t
 
 Library: rich - 14.3.4
 Homepage: https://github.com/Textualize/rich
-License: MIT License; MIT
+License: MIT; MIT License
 License Text:
 
 Please navigate to https://github.com/Textualize/rich to obtain a copy of the license.
@@ -411,7 +411,7 @@ Please navigate to https://github.com/pypa/setuptools to obtain a copy of the li
 
 Library: shellingham - 1.5.4
 Homepage: https://github.com/sarugaku/shellingham
-License: ISC License (ISCL); ISC License
+License: ISC License; ISC License (ISCL)
 License Text:
 
 Please navigate to https://github.com/sarugaku/shellingham to obtain a copy of the license.
@@ -429,7 +429,7 @@ Please navigate to https://github.com/phantomcyber/splunk-soar-sdk to obtain a c
 
 Library: toml - 0.10.2
 Homepage: https://github.com/uiri/toml
-License: MIT License; MIT
+License: MIT; MIT License
 License Text:
 
 Please navigate to https://github.com/uiri/toml to obtain a copy of the license.

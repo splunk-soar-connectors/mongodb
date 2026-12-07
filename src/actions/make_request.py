@@ -34,6 +34,7 @@ from soar_sdk.params import MakeRequestParams, Param
 
 from ..asset import Asset
 from ..consts import (
+    MAKE_REQUEST_CLOSE_CURSOR_TIMEOUT,
     MAKE_REQUEST_METHODS,
     MAKE_REQUEST_READ_ONLY_COMMANDS,
     MAKE_REQUEST_STATUS_CODE,
@@ -180,6 +181,24 @@ def _check_write_errors(name: str, reply: dict[str, Any]) -> None:
             f"Error running the {name} command: {first}{more}. "
             f"The reply: {bson_dumps(reply)}"
         )
+    # bulkWrite (MongoDB 8.0+) counts its failed operations in nErrors and
+    # reports each one as an ok: 0 entry in its cursor instead
+    failed = reply.get("nErrors")
+    if failed:
+        cursor = reply.get("cursor")
+        batch = cursor.get("firstBatch") if isinstance(cursor, dict) else None
+        first = next(
+            (
+                str(entry.get("errmsg", "unknown error"))
+                for entry in batch or []
+                if isinstance(entry, dict) and not entry.get("ok")
+            ),
+            "unknown error",
+        )
+        raise ActionFailure(
+            f"Error running the {name} command: {failed} operation(s) failed, "
+            f"the first with: {first}. The reply: {bson_dumps(reply)}"
+        )
     concern = reply.get("writeConcernError")
     if concern:
         raise ActionFailure(
@@ -188,11 +207,16 @@ def _check_write_errors(name: str, reply: dict[str, Any]) -> None:
         )
 
 
-def _close_cursor(database: Database, reply: dict[str, Any]) -> None:
+def _close_cursor(
+    database: Database, reply: dict[str, Any], options: dict[str, Any]
+) -> None:
     """Close the server cursor a find or aggregate leaves open.
 
     Only the first batch is returned, so the rest of the results are not needed.
-    Best effort: the server also closes idle cursors on its own.
+    Best effort: it is sent with the command's read preference, so it usually
+    reaches the server that holds the cursor, and it gets a short time limit so
+    an unreachable server can't hold up a command that already ran. The server
+    closes any cursor it misses after 10 minutes idle.
     """
     cursor = reply.get("cursor")
     if not isinstance(cursor, dict) or not cursor.get("id"):
@@ -200,8 +224,8 @@ def _close_cursor(database: Database, reply: dict[str, Any]) -> None:
     collection = str(cursor.get("ns", "")).partition(".")[2]
     if not collection:
         return
-    with suppress(MONGO_ERRORS):
-        database.command("killCursors", collection, cursors=[cursor["id"]])
+    with suppress(MONGO_ERRORS), pymongo.timeout(MAKE_REQUEST_CLOSE_CURSOR_TIMEOUT):
+        database.command("killCursors", collection, cursors=[cursor["id"]], **options)
 
 
 def make_request(
@@ -232,7 +256,7 @@ def make_request(
                 reply = database.command(command, **options)
         except MONGO_ERRORS as e:
             raise ActionFailure(f"Error running the {name} command: {e}") from e
-        _close_cursor(database, reply)
+        _close_cursor(database, reply, options)
 
     _check_write_errors(name, reply)
 

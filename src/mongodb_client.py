@@ -58,7 +58,7 @@ def create_client(asset: Asset) -> pymongo.MongoClient:
     """Create a MongoDB client for the asset. It connects on first use."""
     options = _auth_fields(asset)
     # Only pass a login the asset has. Legacy always passed username= and password=,
-    # so their None replaced a login written in a mongodb://user:pass@... Host
+    # so their None replaced a login written in the Host connection string
     if asset.username:
         options["username"] = asset.username
     if asset.password:

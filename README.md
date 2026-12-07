@@ -67,7 +67,7 @@ instead of sending an HTTP request:
 The server's reply is returned in **response_body** as MongoDB Extended JSON, and **status_code**
 is 200. A command the server rejects fails the action with the server's message, and so does a
 write whose reply lists `writeErrors` or a `writeConcernError` (for example an insert with a
-duplicate `_id`). GET reads follow the read preference set on the asset. A `find` or `aggregate`
+duplicate `_id`), or a `bulkWrite` whose reply counts failed operations in `nErrors`. GET reads follow the read preference set on the asset. A `find` or `aggregate`
 reply holds only the first batch of results (up to 101 documents by default); use **get data** to
 read a whole collection.
 

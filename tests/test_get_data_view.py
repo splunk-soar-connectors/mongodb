@@ -51,7 +51,13 @@ def test_cells_show_nested_values_as_json_and_missing_ones_empty() -> None:
     context = display_query_results.__wrapped__(_outputs(DOCS))
 
     assert context["rows"] == [
-        ['{"$oid": "5a345b47f059c578423564b4"}', "", "one", "", "1"],
+        [
+            '{"$oid": "5a345b47f059c578423564b4"}',  # pragma: allowlist secret
+            "",
+            "one",
+            "",
+            "1",
+        ],
         ["2", "", "two", '{"a": [1, 2]}', ""],
     ]
 

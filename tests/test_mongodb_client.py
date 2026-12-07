@@ -116,7 +116,7 @@ def test_login_in_the_host_uri_is_kept_when_login_fields_are_blank(monkeypatch) 
     # Legacy passed username=None and password=None, which made pymongo drop the
     # login written in the URI, so the asset connected without logging in
     asset = make_asset(
-        host="mongodb://uriuser:uripass@mongo.example:27017/?authSource=admin",
+        host="mongodb://uriuser:uripass@mongo.example:27017/?authSource=admin",  # pragma: allowlist secret
         username=None,
         password=None,
     )

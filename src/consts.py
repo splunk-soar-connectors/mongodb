@@ -60,6 +60,9 @@ MAKE_REQUEST_READ_ONLY_COMMANDS = frozenset(
 # Aggregation stages that write their results to a collection
 MAKE_REQUEST_WRITE_STAGES = frozenset({"$out", "$merge"})
 
+# Seconds make request waits to close a leftover cursor before giving up
+MAKE_REQUEST_CLOSE_CURSOR_TIMEOUT = 5
+
 # Used by src/mongodb_client.py: the command test connectivity sends to check the
 # server answers. Every MongoDB version supports it.
 PING_COMMAND = "ping"
