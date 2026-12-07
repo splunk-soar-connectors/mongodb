@@ -347,6 +347,22 @@ def test_action_result_has_status_code_summary_and_message(
     assert result.get_param()["endpoint"] == "count"
 
 
+def test_failed_action_keeps_its_parameters(commands, soar, asset) -> None:
+    # The SDK's own failure result has no parameters, so the results table
+    # would show an empty row
+    result = make_request_action(
+        _params(http_method="GET", endpoint="drop", body='{"drop": "people"}'),
+        soar,
+        asset,
+    )
+
+    assert result.get_status() is False
+    assert "not a read-only command" in result.get_message()
+    assert result.get_param()["endpoint"] == "drop"
+    assert result.get_param()["body"] == '{"drop": "people"}'
+    assert result.get_data() == []
+
+
 def test_read_only_command_list_is_exactly_the_documented_one() -> None:
     # Adding a command here lets GET run it: it must only read
     assert (
@@ -410,7 +426,8 @@ def test_write_errors_fail_the_action(reply, soar, asset) -> None:
 
     with pytest.raises(
         ActionFailure,
-        match=r"Error running the insert command: E11000 duplicate key error \(and 1 more\)",
+        match=r"Error running the insert command: E11000 duplicate key error "
+        r"\(and 1 more\)\. 0 document\(s\) written\.$",
     ):
         make_request(
             _params(
@@ -420,6 +437,24 @@ def test_write_errors_fail_the_action(reply, soar, asset) -> None:
             soar,
             asset,
         )
+
+
+def test_write_error_message_leaves_out_the_rest_of_the_reply(
+    reply, soar, asset
+) -> None:
+    # Real replies also carry $clusterTime with a signature, which only makes
+    # the message hard to read
+    reply.update(
+        n=0,
+        writeErrors=[{"index": 0, "code": 11000, "errmsg": "E11000 duplicate key"}],
+        **{"$clusterTime": {"signature": {"keyId": 7662852930357166118}}},
+    )
+
+    with pytest.raises(ActionFailure) as error:
+        make_request(_params(endpoint="insert", body='{"insert": "p"}'), soar, asset)
+
+    assert "$clusterTime" not in str(error.value)
+    assert "keyId" not in str(error.value)
 
 
 def test_write_concern_error_fails_the_action(reply, soar, asset) -> None:

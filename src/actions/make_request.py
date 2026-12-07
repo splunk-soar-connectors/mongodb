@@ -41,6 +41,7 @@ from ..consts import (
     MAKE_REQUEST_WRITE_STAGES,
 )
 from ..mongodb_client import MONGO_ERRORS, load_bson, open_database
+from ..results import failed_result
 
 # A MongoDB command name, such as "count" or "dbStats"
 _COMMAND_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
@@ -172,14 +173,18 @@ def _check_write_errors(name: str, reply: dict[str, Any]) -> None:
     MongoDB answers ok: 1 for insert, update, delete and findAndModify even when
     documents were rejected (for example a duplicate _id), and puts the reasons
     in writeErrors or writeConcernError; pymongo does not raise for them.
+
+    The message has the server's reason and, when the reply counts them, how
+    many documents were written, but not the whole reply: it also holds cluster
+    times and signatures that only make the message hard to read.
     """
+    written = f" {reply['n']} document(s) written." if "n" in reply else ""
     errors = reply.get("writeErrors") or []
     if errors:
         first = errors[0].get("errmsg", "unknown error")
         more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""
         raise ActionFailure(
-            f"Error running the {name} command: {first}{more}. "
-            f"The reply: {bson_dumps(reply)}"
+            f"Error running the {name} command: {first}{more}.{written}"
         )
     # bulkWrite (MongoDB 8.0+) counts its failed operations in nErrors and
     # reports each one as an ok: 0 entry in its cursor instead
@@ -197,13 +202,13 @@ def _check_write_errors(name: str, reply: dict[str, Any]) -> None:
         )
         raise ActionFailure(
             f"Error running the {name} command: {failed} operation(s) failed, "
-            f"the first with: {first}. The reply: {bson_dumps(reply)}"
+            f"the first with: {first}."
         )
     concern = reply.get("writeConcernError")
     if concern:
         raise ActionFailure(
             f"Error running the {name} command: write concern error: "
-            f"{concern.get('errmsg', 'unknown error')}. The reply: {bson_dumps(reply)}"
+            f"{concern.get('errmsg', 'unknown error')}.{written}"
         )
 
 
@@ -275,7 +280,11 @@ def make_request_action(params: MongoMakeRequestParams, soar: SOARClient, asset:
     # soar.set_message(), so build the ActionResult here (as the IPinfo app does).
     # No return annotation on purpose: the decorator reads the output schema
     # from output_class=MakeRequestOutput instead (see register_actions).
-    output = make_request(params, soar, asset)
+    try:
+        output = make_request(params, soar, asset)
+    except ActionFailure as e:
+        # Keep the parameters on a failed run too, as the other actions do
+        return failed_result("make request", params, e)
 
     result = ActionResult(
         status=True,
