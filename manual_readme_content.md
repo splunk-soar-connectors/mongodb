@@ -1,6 +1,18 @@
 This app will ignore the HTTP_PROXY and HTTPS_PROXY environment variables, as it does not use HTTP
 to connect to the database.
 
+### Supported MongoDB Versions
+
+This app uses PyMongo 4.20, which supports MongoDB server 4.4 and later.
+
+### Connecting
+
+The **host** can be a host name with a port (for example `mongodb.example.com:27017`) or a MongoDB
+connection string (for example `mongodb://mongodb.example.com:27017/?authSource=admin`). A username
+and password in the connection string are used when the **username** and **password** fields are
+blank; when the fields are set, they are used instead. **auth_fields** takes a JSON object of other
+PyMongo client options, for example `{"authSource": "admin", "tls": true}`.
+
 ### On Creating New Databases and Collections
 
 When creating a new asset, you must specify something for the **database** parameter, which will be
@@ -20,6 +32,36 @@ appropriate python modules (i.e. pymongo) then you can serialize python dictiona
 appropriate string in your playbook code. If that approach isn't possible, the result data from
 **get data** will contain the appropriate representations, as well, which can be used as reference
 for future actions.
+
+### Run Command
+
+**run command** runs a
+[database command](https://www.mongodb.com/docs/manual/reference/command/) on the asset's database,
+the same as `db.runCommand()` in the MongoDB shell:
+
+- **command**: the whole command as a BSON string (MongoDB Extended JSON, see BSON Strings above).
+  Its first key is the command name, for example `{"ping": 1}`, `{"dbStats": 1}`,
+  `{"count": "mycollection", "query": {"status": "open"}}` or
+  `{"aggregate": "mycollection", "pipeline": [{"$match": {"status": "open"}}], "cursor": {}}`
+  (aggregate needs `cursor`).
+- **allow_writes**: when unchecked (the default), only read-only commands run: find, aggregate
+  (without `$out` or `$merge`), count, distinct, listCollections, listIndexes, dbStats, collStats,
+  ping, buildInfo, hello, connectionStatus and serverStatus. When checked, any command the asset's
+  MongoDB user is allowed to run can run, including commands that change or delete data.
+- **timeout**: a time limit for the command, in seconds. When blank, the asset's settings apply.
+
+The server's reply is stored in **response** as MongoDB Extended JSON, so playbooks can read its
+fields, for example `action_result.data.*.response.n` for a count or
+`action_result.data.*.response.cursor.firstBatch` for a find. The `$clusterTime` and
+`operationTime` fields MongoDB adds to every reply for its own use are left out. A command the server rejects fails
+the action with the server's message, and so does a write whose reply lists `writeErrors` or a
+`writeConcernError` (for example an insert with a duplicate `_id`). Read-only commands follow the read preference set on the
+asset; with **allow_writes** checked, commands run on the primary. A `find` or `aggregate` reply
+holds only the first batch of results (up to 101 documents by default); use **get data** to read a
+whole collection.
+
+With **allow_writes** checked, a command can drop collections or manage users, so give the asset a
+MongoDB user with only the roles your playbooks need.
 
 ## PyMongo
 
