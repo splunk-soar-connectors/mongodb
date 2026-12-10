@@ -65,8 +65,7 @@ fields, for example `action_result.data.*.response.n` for a count or
 `action_result.data.*.response.cursor.firstBatch` for a find. The `$clusterTime` and
 `operationTime` fields MongoDB adds to every reply for its own use are left out. A command the server rejects fails
 the action with the server's message, and so does a write whose reply lists `writeErrors` or a
-`writeConcernError` (for example an insert with a duplicate `_id`), or a `bulkWrite` whose reply
-counts failed operations in `nErrors`. Read-only commands follow the read preference set on the
+`writeConcernError` (for example an insert with a duplicate `_id`). Read-only commands follow the read preference set on the
 asset; with **allow_writes** checked, commands run on the primary. A `find` or `aggregate` reply
 holds only the first batch of results (up to 101 documents by default); use **get data** to read a
 whole collection.
@@ -280,7 +279,7 @@ Only read-only commands run unless <b>allow_writes</b> is checked. A find or agg
 PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
 **command** | required | The database command, as a MongoDB Extended JSON object whose first key is the command name, for example {"count": "mycollection", "query": {"status": "open"}}, {"dbStats": 1} or {"aggregate": "mycollection", "pipeline": [...], "cursor": {}}. | string | |
-**allow_writes** | optional | Allow commands that change data or settings, such as insert, update, delete, drop or createIndexes. When off, only read-only commands run: find, aggregate without $out or $merge, count, distinct, listCollections, listIndexes, dbStats, collStats, ping, buildInfo, hello, connectionStatus and serverStatus. | boolean | |
+**allow_writes** | optional | Run any command the asset's MongoDB user is allowed to run, including ones that change data or settings, such as insert, update, delete, drop or createIndexes. When off, only these read-only commands run: find, aggregate without $out or $merge, count, distinct, listCollections, listIndexes, dbStats, collStats, ping, buildInfo, hello, connectionStatus and serverStatus. | boolean | |
 **timeout** | optional | Time limit for the command, in seconds. Leave blank to use the asset's settings. | numeric | |
 
 #### Action Output

@@ -57,8 +57,9 @@ class RunCommandParams(Params):
     )
     allow_writes: bool = Param(
         description=(
-            "Allow commands that change data or settings, such as insert, update, "
-            "delete, drop or createIndexes. When off, only read-only commands run: "
+            "Run any command the asset's MongoDB user is allowed to run, including "
+            "ones that change data or settings, such as insert, update, delete, drop "
+            "or createIndexes. When off, only these read-only commands run: "
             "find, aggregate without $out or $merge, count, distinct, "
             "listCollections, listIndexes, dbStats, collStats, ping, buildInfo, "
             "hello, connectionStatus and serverStatus."
@@ -114,18 +115,28 @@ def check_read_only(command: dict[str, Any]) -> None:
     name = next(iter(command))
     if name.lower() not in RUN_COMMAND_READ_ONLY_COMMANDS:
         raise ActionFailure(
-            f"'{name}' is not a read-only command. Turn on allow writes to run it."
+            f"'{name}' is not on the list of read-only commands. Turn on allow "
+            "writes to run it."
         )
+    if name.lower() != "aggregate" or "pipeline" not in command:
+        return
 
-    # aggregate is read-only unless a stage writes the results to a collection
-    pipeline = command.get("pipeline")
-    if name.lower() == "aggregate" and isinstance(pipeline, list):
-        for stage in pipeline:
-            if isinstance(stage, dict) and RUN_COMMAND_WRITE_STAGES & set(stage):
-                raise ActionFailure(
-                    "An aggregate with $out or $merge writes data. Turn on allow "
-                    "writes to run it."
-                )
+    # aggregate is read-only unless a stage writes the results to a collection.
+    # Only a list of plain stage objects is checked and run: any other shape (for
+    # example a stage that Extended JSON turns into a DBRef) could hide a stage
+    pipeline = command["pipeline"]
+    if not isinstance(pipeline, list) or any(
+        type(stage) is not dict for stage in pipeline
+    ):
+        raise ActionFailure(
+            "The aggregate pipeline must be a list of stage objects, such as "
+            '[{"$match": {...}}]. Turn on allow writes to run any other pipeline.'
+        )
+    if any(RUN_COMMAND_WRITE_STAGES & set(stage) for stage in pipeline):
+        raise ActionFailure(
+            "An aggregate with $out or $merge writes data. Turn on allow writes to "
+            "run it."
+        )
 
 
 def _check_write_errors(name: str, reply: dict[str, Any]) -> None:
@@ -179,10 +190,12 @@ def _close_cursor(
     """Close the server cursor a find or aggregate leaves open.
 
     Only the first batch is returned, so the rest of the results are not needed.
-    Best effort: it is sent with the command's read preference, so it usually
-    reaches the server that holds the cursor, and it gets a short time limit so
-    an unreachable server can't hold up a command that already ran. The server
-    closes any cursor it misses after 10 minutes idle.
+    Best effort: it is sent with the command's read preference and a short time
+    limit, so an unreachable server can't hold up a command that already ran.
+    With a primary read preference it reaches the server that holds the cursor;
+    with a secondary or nearest one pymongo may pick another member, which
+    reports the cursor as not found. The server then closes the cursor after 10
+    minutes idle (unless the command set noCursorTimeout).
     """
     cursor = reply.get("cursor")
     if not isinstance(cursor, dict) or not cursor.get("id"):

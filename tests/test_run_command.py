@@ -186,12 +186,16 @@ def test_read_only_commands_run_without_allow_writes(
         '{"findAndModify": "people"}',
         '{"update": "people"}',
         '{"createIndexes": "people"}',
+        # Not writes, but not on the list either: anything off the list needs it
         '{"explain": {"count": "people"}}',
+        '{"listDatabases": 1}',
         '{"eval": "1"}',
     ],
 )
-def test_write_commands_need_allow_writes(commands, soar, asset, command) -> None:
-    with pytest.raises(ActionFailure, match="not a read-only command"):
+def test_commands_off_the_read_only_list_need_allow_writes(
+    commands, soar, asset, command
+) -> None:
+    with pytest.raises(ActionFailure, match="not on the list of read-only commands"):
         run_command(_params(command), soar, asset)
 
     assert commands == []
@@ -207,6 +211,35 @@ def test_an_aggregate_that_writes_needs_allow_writes(
         run_command(_params(command), soar, asset)
 
     assert commands == []
+
+
+@pytest.mark.parametrize(
+    "pipeline",
+    [
+        # Extended JSON turns a stage with $ref and $id into a DBRef, not a dict
+        '[{"$out": "copy", "$ref": "a", "$id": 1}]',
+        '{"0": {"$out": "copy"}}',
+        '[["$out", "copy"]]',
+        '"$out"',
+    ],
+)
+def test_an_aggregate_pipeline_of_another_shape_needs_allow_writes(
+    commands, soar, asset, pipeline
+) -> None:
+    command = f'{{"aggregate": "people", "pipeline": {pipeline}, "cursor": {{}}}}'
+
+    with pytest.raises(ActionFailure, match="must be a list of stage objects"):
+        run_command(_params(command), soar, asset)
+
+    assert commands == []
+
+
+def test_an_aggregate_without_a_pipeline_is_left_to_the_server(
+    commands, soar, asset
+) -> None:
+    run_command(_params('{"aggregate": "people", "cursor": {}}'), soar, asset)
+
+    assert len(commands) == 1
 
 
 def test_allow_writes_runs_write_commands(commands, soar, asset) -> None:
@@ -292,7 +325,7 @@ def test_failed_action_keeps_its_parameters(commands, soar, asset) -> None:
     result = run_command_action(_params('{"drop": "people"}'), soar, asset)
 
     assert result.get_status() is False
-    assert "not a read-only command" in result.get_message()
+    assert "Turn on allow writes" in result.get_message()
     assert result.get_param()["command"] == '{"drop": "people"}'
     assert result.get_param()["allow_writes"] is False
     assert result.get_data() == []
