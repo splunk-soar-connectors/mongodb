@@ -34,13 +34,9 @@ DELETE_DATA_SUCCESS = "Successfully deleted data"
 # Used by src/actions/list_tables.py.
 LIST_TABLES_SUCCESS = "Successfully listed collections"
 
-# Used by src/actions/make_request.py. MongoDB has no HTTP API: GET runs a
-# read-only database command and POST runs any command.
-MAKE_REQUEST_METHODS = ("GET", "POST")
-# Reported as status_code when the command ran (a failed command fails the action)
-MAKE_REQUEST_STATUS_CODE = 200
-# Commands GET may run, in lower case. They only read data or server status.
-MAKE_REQUEST_READ_ONLY_COMMANDS = frozenset(
+# Used by src/actions/run_mongo_command.py. Commands that run when allow writes
+# is off, in lower case. They only read data or server status.
+RUN_COMMAND_READ_ONLY_COMMANDS = frozenset(
     {
         "aggregate",
         "buildinfo",
@@ -58,10 +54,15 @@ MAKE_REQUEST_READ_ONLY_COMMANDS = frozenset(
     }
 )
 # Aggregation stages that write their results to a collection
-MAKE_REQUEST_WRITE_STAGES = frozenset({"$out", "$merge"})
+RUN_COMMAND_WRITE_STAGES = frozenset({"$out", "$merge"})
 
-# Seconds make request waits to close a leftover cursor before giving up
-MAKE_REQUEST_CLOSE_CURSOR_TIMEOUT = 5
+# Fields MongoDB adds to every reply to keep its servers' clocks in step. They
+# mean nothing to a playbook (and $clusterTime carries a signature), so run mongo
+# command leaves them out of the stored reply
+RUN_COMMAND_INTERNAL_REPLY_FIELDS = ("$clusterTime", "operationTime")
+
+# Seconds run mongo command waits to close a leftover cursor before giving up
+RUN_COMMAND_CLOSE_CURSOR_TIMEOUT = 5
 
 # Used by src/mongodb_client.py: the command test connectivity sends to check the
 # server answers. Every MongoDB version supports it.

@@ -11,15 +11,19 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from soar_sdk.action_results import MakeRequestOutput
 from soar_sdk.app import App
 
 from ..views.get_data import display_query_results
 from .delete_data import DeleteDataOutput, DeleteDataSummary, delete_data_action
 from .get_data import GetDataOutput, GetDataSummary, get_data_action
 from .list_tables import list_tables
-from .make_request import make_request_action
 from .post_data import PostDataOutput, post_data_action
+from .run_mongo_command import (
+    RunMongoCommandOutput,
+    RunMongoCommandParams,
+    RunMongoCommandSummary,
+    run_mongo_command_action,
+)
 from .update_data import UpdateDataOutput, UpdateDataSummary, update_data_action
 
 
@@ -83,7 +87,21 @@ def register_actions(app: App) -> App:
         read_only=True,
         render_as="table",
     )
-    # New in the SDK app: the SDK's standard make request action, mapped onto
-    # MongoDB database commands (see actions/make_request.py)
-    app.make_request(output_class=MakeRequestOutput)(make_request_action)
+    # New in the SDK app
+    app.register_action(
+        action=run_mongo_command_action,
+        name="run mongo command",
+        identifier="run_mongo_command",
+        params_class=RunMongoCommandParams,
+        output_class=RunMongoCommandOutput,
+        description="Run a MongoDB database command on the asset's database",
+        verbose=(
+            "Only read-only commands run unless <b>allow_writes</b> is checked. "
+            "A find or aggregate reply holds only the first batch of results."
+        ),
+        action_type="generic",
+        read_only=False,
+        summary_type=RunMongoCommandSummary,
+        render_as="json",
+    )
     return app

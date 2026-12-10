@@ -33,7 +33,7 @@ def _columns(identifier: str) -> list[tuple[str, str]]:
     return [(f["column_name"], f["data_path"]) for f in fields]
 
 
-def test_app_has_the_legacy_actions_and_make_request() -> None:
+def test_app_has_the_legacy_actions_and_run_mongo_command() -> None:
     assert set(app.actions_manager.get_actions()) == {
         "test_connectivity",
         "post_data",
@@ -42,21 +42,24 @@ def test_app_has_the_legacy_actions_and_make_request() -> None:
         "delete_data",
         "list_tables",
         # New in the SDK app
-        "make_request",
+        "run_mongo_command",
     }
 
 
-def test_make_request_takes_get_or_post_and_returns_status_and_body() -> None:
-    action = _action("make_request")
+def test_run_mongo_command_takes_a_command_and_returns_the_reply() -> None:
+    action = _action("run_mongo_command")
 
-    assert action["action"] == "make request"
+    assert action["action"] == "run mongo command"
     assert action["type"] == "generic"
     assert action["read_only"] is False
-    assert action["parameters"]["http_method"]["value_list"] == ["GET", "POST"]
+    assert list(action["parameters"]) == ["command", "allow_writes", "timeout"]
+    assert action["parameters"]["command"]["required"] is True
+    assert action["parameters"]["allow_writes"]["default"] is False
     assert {
-        "action_result.data.*.status_code",
-        "action_result.data.*.response_body",
-    } <= _datapaths("make_request")
+        "action_result.data.*.command",
+        "action_result.data.*.response.ok",
+        "action_result.summary.command",
+    } <= _datapaths("run_mongo_command")
 
 
 @pytest.mark.parametrize(

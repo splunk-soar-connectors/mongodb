@@ -33,37 +33,36 @@ appropriate string in your playbook code. If that approach isn't possible, the r
 **get data** will contain the appropriate representations, as well, which can be used as reference
 for future actions.
 
-### Make Request
+### Run Mongo Command
 
-MongoDB has no HTTP API, so **make request** runs a
-[database command](https://www.mongodb.com/docs/manual/reference/command/) on the asset's database
-instead of sending an HTTP request:
+**run mongo command** runs a
+[database command](https://www.mongodb.com/docs/manual/reference/command/) on the asset's database,
+the same as `db.runCommand()` in the MongoDB shell:
 
-- **endpoint**: the command name, for example `count`, `find`, `aggregate`, `distinct` or
-  `dbStats`.
-- **body**: the rest of the command as a BSON string (MongoDB Extended JSON, see BSON Strings above), for
-  example `{"count": "mycollection", "query": {"status": "open"}}` or
+- **command**: the whole command as a BSON string (MongoDB Extended JSON, see BSON Strings above).
+  Its first key is the command name, for example `{"ping": 1}`, `{"dbStats": 1}`,
+  `{"count": "mycollection", "query": {"status": "open"}}` or
   `{"aggregate": "mycollection", "pipeline": [{"$match": {"status": "open"}}], "cursor": {}}`
-  (aggregate needs `cursor`). The command's own value (`"mycollection"` here) defaults to `1`
-  when left out, so `dbStats` needs no body.
-- **http_method**: `GET` runs only read-only commands: find, aggregate (without `$out` or
-  `$merge`), count, distinct, listCollections, listIndexes, dbStats, collStats, ping, buildInfo,
-  hello, connectionStatus and serverStatus. `POST` runs any command the asset's MongoDB user is
-  allowed to run, including commands that change or delete data.
+  (aggregate needs `cursor`).
+- **allow_writes**: when unchecked (the default), only read-only commands run: find, aggregate
+  (without `$out` or `$merge`), count, distinct, listCollections, listIndexes, dbStats, collStats,
+  ping, buildInfo, hello, connectionStatus and serverStatus. When checked, any command the asset's
+  MongoDB user is allowed to run can run, including commands that change or delete data.
 - **timeout**: a time limit for the command, in seconds. When blank, the asset's settings apply.
-- **headers** and **query_parameters** are not used and fail the action when set. **verify_ssl**
-  is not used; TLS is set on the asset.
 
-The server's reply is returned in **response_body** as MongoDB Extended JSON, and **status_code**
-is 200. A command the server rejects fails the action with the server's message, and so does a
-write whose reply lists `writeErrors` or a `writeConcernError` (for example an insert with a
-duplicate `_id`), or a `bulkWrite` whose reply counts failed operations in `nErrors`. GET reads follow the read preference set on the asset. A `find` or `aggregate`
-reply holds only the first batch of results (up to 101 documents by default); use **get data** to
-read a whole collection.
+The server's reply is stored in **response** as MongoDB Extended JSON, so playbooks can read its
+fields, for example `action_result.data.*.response.n` for a count or
+`action_result.data.*.response.cursor.firstBatch` for a find. The `$clusterTime` and
+`operationTime` fields MongoDB adds to every reply for its own use are left out. A command the server rejects fails
+the action with the server's message, and so does a write whose reply lists `writeErrors` or a
+`writeConcernError` (for example an insert with a duplicate `_id`), or a `bulkWrite` whose reply
+counts failed operations in `nErrors`. Read-only commands follow the read preference set on the
+asset; with **allow_writes** checked, commands run on the primary. A `find` or `aggregate` reply
+holds only the first batch of results (up to 101 documents by default); use **get data** to read a
+whole collection.
 
-POST can run any command the asset's MongoDB user is allowed to run, including commands that
-drop collections or manage users, so give the asset a MongoDB user with only the roles your
-playbooks need.
+With **allow_writes** checked, a command can drop collections or manage users, so give the asset a
+MongoDB user with only the roles your playbooks need.
 
 ## PyMongo
 
