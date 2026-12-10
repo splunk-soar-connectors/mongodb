@@ -34,7 +34,7 @@ DELETE_DATA_SUCCESS = "Successfully deleted data"
 # Used by src/actions/list_tables.py.
 LIST_TABLES_SUCCESS = "Successfully listed collections"
 
-# Used by src/actions/run_mongo_command.py. Commands that run when allow writes
+# Used by src/actions/run_command.py. Commands that run when allow writes
 # is off, in lower case. They only read data or server status.
 RUN_COMMAND_READ_ONLY_COMMANDS = frozenset(
     {
@@ -61,7 +61,7 @@ RUN_COMMAND_WRITE_STAGES = frozenset({"$out", "$merge"})
 # command leaves them out of the stored reply
 RUN_COMMAND_INTERNAL_REPLY_FIELDS = ("$clusterTime", "operationTime")
 
-# Seconds run mongo command waits to close a leftover cursor before giving up
+# Seconds run command waits to close a leftover cursor before giving up
 RUN_COMMAND_CLOSE_CURSOR_TIMEOUT = 5
 
 # Used by src/mongodb_client.py: the command test connectivity sends to check the

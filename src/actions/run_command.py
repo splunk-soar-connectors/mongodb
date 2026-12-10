@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The run mongo command action: run a MongoDB database command.
+"""The run command action: run a MongoDB database command.
 
 The command is one Extended JSON object, written as for db.runCommand(): its
 first key is the command name. Only read-only commands run unless allow writes
@@ -45,7 +45,7 @@ from ..results import failed_result
 _COMMAND_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 
-class RunMongoCommandParams(Params):
+class RunCommandParams(Params):
     command: str = Param(
         description=(
             "The database command, as a MongoDB Extended JSON object whose first key "
@@ -84,12 +84,12 @@ class CommandReplyOutput(ActionOutput):
     ok: float | None = OutputField(example_values=[1.0])
 
 
-class RunMongoCommandOutput(ActionOutput):
+class RunCommandOutput(ActionOutput):
     command: str | None = OutputField(example_values=["count", "find", "dbStats"])
     response: CommandReplyOutput | None = None
 
 
-class RunMongoCommandSummary(ActionOutput):
+class RunCommandSummary(ActionOutput):
     command: str | None = OutputField(example_values=["count"])
 
 
@@ -194,9 +194,9 @@ def _close_cursor(
         database.command("killCursors", collection, cursors=[cursor["id"]], **options)
 
 
-def run_mongo_command(
-    params: RunMongoCommandParams, soar: SOARClient, asset: Asset
-) -> RunMongoCommandOutput:
+def run_command(
+    params: RunCommandParams, soar: SOARClient, asset: Asset
+) -> RunCommandOutput:
     """Run the command and return the server's reply as Extended JSON."""
     command = parse_command(params.command)
     name = next(iter(command))
@@ -228,20 +228,16 @@ def run_mongo_command(
         reply.pop(field, None)
 
     soar.set_message(f"Ran the {name} command")
-    soar.set_summary(RunMongoCommandSummary(command=name))
-    return RunMongoCommandOutput(
-        command=name, response=CommandReplyOutput(**to_json(reply))
-    )
+    soar.set_summary(RunCommandSummary(command=name))
+    return RunCommandOutput(command=name, response=CommandReplyOutput(**to_json(reply)))
 
 
-def run_mongo_command_action(
-    params: RunMongoCommandParams, soar: SOARClient, asset: Asset
-):
+def run_command_action(params: RunCommandParams, soar: SOARClient, asset: Asset):
     """Run a MongoDB database command on the asset's database"""
-    # Registered as "run mongo command" (see register_actions). No return
+    # Registered as "run command" (see register_actions). No return
     # annotation on purpose: the output schema comes from output_class.
     try:
-        return run_mongo_command(params, soar, asset)
+        return run_command(params, soar, asset)
     except ActionFailure as e:
         # Keep the parameters on a failed run too, as the other actions do
-        return failed_result("run mongo command", params, e)
+        return failed_result("run command", params, e)

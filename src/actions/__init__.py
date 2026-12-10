@@ -18,11 +18,11 @@ from .delete_data import DeleteDataOutput, DeleteDataSummary, delete_data_action
 from .get_data import GetDataOutput, GetDataSummary, get_data_action
 from .list_tables import list_tables
 from .post_data import PostDataOutput, post_data_action
-from .run_mongo_command import (
-    RunMongoCommandOutput,
-    RunMongoCommandParams,
-    RunMongoCommandSummary,
-    run_mongo_command_action,
+from .run_command import (
+    RunCommandOutput,
+    RunCommandParams,
+    RunCommandSummary,
+    run_command_action,
 )
 from .update_data import UpdateDataOutput, UpdateDataSummary, update_data_action
 
@@ -89,11 +89,11 @@ def register_actions(app: App) -> App:
     )
     # New in the SDK app
     app.register_action(
-        action=run_mongo_command_action,
-        name="run mongo command",
-        identifier="run_mongo_command",
-        params_class=RunMongoCommandParams,
-        output_class=RunMongoCommandOutput,
+        action=run_command_action,
+        name="run command",
+        identifier="run_command",
+        params_class=RunCommandParams,
+        output_class=RunCommandOutput,
         description="Run a MongoDB database command on the asset's database",
         verbose=(
             "Only read-only commands run unless <b>allow_writes</b> is checked. "
@@ -101,7 +101,7 @@ def register_actions(app: App) -> App:
         ),
         action_type="generic",
         read_only=False,
-        summary_type=RunMongoCommandSummary,
+        summary_type=RunCommandSummary,
         render_as="json",
     )
     return app

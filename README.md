@@ -43,9 +43,9 @@ appropriate string in your playbook code. If that approach isn't possible, the r
 **get data** will contain the appropriate representations, as well, which can be used as reference
 for future actions.
 
-### Run Mongo Command
+### Run Command
 
-**run mongo command** runs a
+**run command** runs a
 [database command](https://www.mongodb.com/docs/manual/reference/command/) on the asset's database,
 the same as `db.runCommand()` in the MongoDB shell:
 
@@ -100,7 +100,7 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 [update data](#action-update-data) - Update documents which match a given filter <br>
 [delete data](#action-delete-data) - Delete documents which match a given filter <br>
 [list tables](#action-list-tables) - List all the collections in the database <br>
-[run mongo command](#action-run-mongo-command) - Run a MongoDB database command on the asset's database
+[run command](#action-run-command) - Run a MongoDB database command on the asset's database
 
 ## action: 'test connectivity'
 
@@ -266,7 +266,7 @@ action_result.data.\*.collection | string | `mongodb collection` | testcollect |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
-## action: 'run mongo command'
+## action: 'run command'
 
 Run a MongoDB database command on the asset's database
 

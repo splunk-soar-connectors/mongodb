@@ -33,9 +33,9 @@ appropriate string in your playbook code. If that approach isn't possible, the r
 **get data** will contain the appropriate representations, as well, which can be used as reference
 for future actions.
 
-### Run Mongo Command
+### Run Command
 
-**run mongo command** runs a
+**run command** runs a
 [database command](https://www.mongodb.com/docs/manual/reference/command/) on the asset's database,
 the same as `db.runCommand()` in the MongoDB shell:
 

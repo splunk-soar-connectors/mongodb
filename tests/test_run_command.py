@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Checks the run mongo command action, which runs a MongoDB database command.
+"""Checks the run command action, which runs a MongoDB database command.
 
 mongomock only implements the ping command, so the other tests replace
 Database.command with a fake that records the command and returns a reply.
@@ -28,10 +28,10 @@ from pymongo.errors import OperationFailure
 from pymongo.read_preferences import SecondaryPreferred
 from soar_sdk.exceptions import ActionFailure
 
-from src.actions.run_mongo_command import (
-    RunMongoCommandParams,
-    run_mongo_command,
-    run_mongo_command_action,
+from src.actions.run_command import (
+    RunCommandParams,
+    run_command,
+    run_command_action,
 )
 from src.consts import (
     RUN_COMMAND_CLOSE_CURSOR_TIMEOUT,
@@ -46,12 +46,12 @@ OID = "65a1b2c3d4e5f60718293a4b"  # pragma: allowlist secret
 def _params(command: str = '{"count": "people"}', **overrides: Any):
     # None means "left blank", which reaches the action as a missing field
     values = {"command": command, **overrides}
-    return RunMongoCommandParams(
+    return RunCommandParams(
         **{name: value for name, value in values.items() if value is not None}
     )
 
 
-def _write(command: str, **overrides: Any) -> RunMongoCommandParams:
+def _write(command: str, **overrides: Any) -> RunCommandParams:
     return _params(command, allow_writes=True, **overrides)
 
 
@@ -74,7 +74,7 @@ def commands(mongo, monkeypatch) -> list[dict[str, Any]]:
 
 def test_ping_runs_against_the_server(mongo, soar, asset) -> None:
     # The real mongomock ping, end to end through the asset's client
-    output = run_mongo_command(_params('{"ping": 1}'), soar, asset)
+    output = run_command(_params('{"ping": 1}'), soar, asset)
 
     assert output.command == "ping"
     assert _reply(output) == {"ok": 1.0}
@@ -82,7 +82,7 @@ def test_ping_runs_against_the_server(mongo, soar, asset) -> None:
 
 
 def test_command_is_sent_as_given(commands, soar, asset) -> None:
-    run_mongo_command(
+    run_command(
         _params('{"count": "people", "query": {"age": {"$gt": 30}}}'), soar, asset
     )
 
@@ -92,7 +92,7 @@ def test_command_is_sent_as_given(commands, soar, asset) -> None:
 
 
 def test_command_is_read_as_extended_json(commands, soar, asset) -> None:
-    run_mongo_command(
+    run_command(
         _params(f'{{"find": "people", "filter": {{"_id": {{"$oid": "{OID}"}}}}}}'),
         soar,
         asset,
@@ -102,7 +102,7 @@ def test_command_is_read_as_extended_json(commands, soar, asset) -> None:
 
 
 def test_reply_is_returned_as_extended_json(commands, soar, asset) -> None:
-    output = run_mongo_command(_params(), soar, asset)
+    output = run_command(_params(), soar, asset)
 
     assert output.command == "count"
     # Every reply field is kept, not only ok
@@ -117,9 +117,7 @@ def test_cluster_time_fields_are_left_out_of_the_reply(reply, soar, asset) -> No
         **{"$clusterTime": {"signature": {"keyId": 7662837245136601135}}},
     )
 
-    output = run_mongo_command(
-        _write('{"insert": "p", "documents": [{}]}'), soar, asset
-    )
+    output = run_command(_write('{"insert": "p", "documents": [{}]}'), soar, asset)
 
     assert _reply(output) == {"n": 1, "ok": 1.0}
 
@@ -130,7 +128,7 @@ def test_cluster_time_fields_are_left_out_of_the_reply(reply, soar, asset) -> No
 )
 def test_invalid_command_names_are_rejected(commands, soar, asset, command) -> None:
     with pytest.raises(ActionFailure, match="Invalid command name"):
-        run_mongo_command(_write(command), soar, asset)
+        run_command(_write(command), soar, asset)
 
     assert commands == []
 
@@ -138,14 +136,14 @@ def test_invalid_command_names_are_rejected(commands, soar, asset, command) -> N
 @pytest.mark.parametrize("command", ['["count", "people"]', '"people"', "3", "{}"])
 def test_command_must_be_a_non_empty_object(commands, soar, asset, command) -> None:
     with pytest.raises(ActionFailure, match="command must be a JSON object"):
-        run_mongo_command(_write(command), soar, asset)
+        run_command(_write(command), soar, asset)
 
     assert commands == []
 
 
 def test_invalid_json_is_rejected(commands, soar, asset) -> None:
     with pytest.raises(ActionFailure, match="Unable to load command"):
-        run_mongo_command(_params("{not json"), soar, asset)
+        run_command(_params("{not json"), soar, asset)
 
     assert commands == []
 
@@ -171,7 +169,7 @@ def test_invalid_json_is_rejected(commands, soar, asset) -> None:
 def test_read_only_commands_run_without_allow_writes(
     commands, soar, asset, command
 ) -> None:
-    run_mongo_command(_params(command), soar, asset)
+    run_command(_params(command), soar, asset)
 
     assert len(commands) == 1
 
@@ -194,7 +192,7 @@ def test_read_only_commands_run_without_allow_writes(
 )
 def test_write_commands_need_allow_writes(commands, soar, asset, command) -> None:
     with pytest.raises(ActionFailure, match="not a read-only command"):
-        run_mongo_command(_params(command), soar, asset)
+        run_command(_params(command), soar, asset)
 
     assert commands == []
 
@@ -206,13 +204,13 @@ def test_an_aggregate_that_writes_needs_allow_writes(
     command = f'{{"aggregate": "people", "pipeline": [{{"$match": {{}}}}, {stage}], "cursor": {{}}}}'
 
     with pytest.raises(ActionFailure, match=r"\$out or \$merge"):
-        run_mongo_command(_params(command), soar, asset)
+        run_command(_params(command), soar, asset)
 
     assert commands == []
 
 
 def test_allow_writes_runs_write_commands(commands, soar, asset) -> None:
-    run_mongo_command(
+    run_command(
         _write(
             '{"createIndexes": "people", "indexes": [{"key": {"name": 1}, "name": "name_1"}]}'
         ),
@@ -224,7 +222,7 @@ def test_allow_writes_runs_write_commands(commands, soar, asset) -> None:
 
 
 def test_allow_writes_runs_an_aggregate_with_out(commands, soar, asset) -> None:
-    run_mongo_command(
+    run_command(
         _write('{"aggregate": "people", "pipeline": [{"$out": "copy"}], "cursor": {}}'),
         soar,
         asset,
@@ -234,13 +232,13 @@ def test_allow_writes_runs_an_aggregate_with_out(commands, soar, asset) -> None:
 
 
 def test_allow_writes_is_off_by_default() -> None:
-    assert RunMongoCommandParams(command='{"ping": 1}').allow_writes is False
+    assert RunCommandParams(command='{"ping": 1}').allow_writes is False
 
 
 @pytest.mark.parametrize("timeout", [0, -5])
 def test_timeout_must_be_positive(commands, soar, asset, timeout) -> None:
     with pytest.raises(ActionFailure, match="timeout must be greater than zero"):
-        run_mongo_command(_params(timeout=timeout), soar, asset)
+        run_command(_params(timeout=timeout), soar, asset)
 
     assert commands == []
 
@@ -255,10 +253,10 @@ def test_timeout_limits_the_command(mongo, monkeypatch, soar, asset) -> None:
 
     monkeypatch.setattr(mongomock.Database, "command", fake_command)
 
-    run_mongo_command(_params(timeout=7), soar, asset)
+    run_command(_params(timeout=7), soar, asset)
     # No timeout: no pymongo.timeout() block, so a timeoutMS in the asset's
     # JSON authentication fields still applies
-    run_mongo_command(_params(), soar, asset)
+    run_command(_params(), soar, asset)
 
     assert seen == [7, None]
 
@@ -273,13 +271,13 @@ def test_server_error_fails_the_action(mongo, monkeypatch, soar, asset) -> None:
     with pytest.raises(
         ActionFailure, match="Error running the cuont command: no such command"
     ):
-        run_mongo_command(_write('{"cuont": 1}'), soar, asset)
+        run_command(_write('{"cuont": 1}'), soar, asset)
 
     assert mongo.clients[-1].closed
 
 
 def test_action_sets_message_and_summary(commands, soar, asset) -> None:
-    output = run_mongo_command_action(_params(), soar, asset)
+    output = run_command_action(_params(), soar, asset)
 
     assert soar.message == "Ran the count command"
     assert soar.summary.command == "count"
@@ -291,7 +289,7 @@ def test_action_sets_message_and_summary(commands, soar, asset) -> None:
 def test_failed_action_keeps_its_parameters(commands, soar, asset) -> None:
     # The SDK's own failure result has no parameters, so the results table
     # would show an empty row
-    result = run_mongo_command_action(_params('{"drop": "people"}'), soar, asset)
+    result = run_command_action(_params('{"drop": "people"}'), soar, asset)
 
     assert result.get_status() is False
     assert "not a read-only command" in result.get_message()
@@ -353,7 +351,7 @@ def test_write_errors_fail_the_action(reply, soar, asset) -> None:
         match=r"Error running the insert command: E11000 duplicate key error "
         r"\(and 1 more\)\. 0 document\(s\) written\.$",
     ):
-        run_mongo_command(
+        run_command(
             _write('{"insert": "p", "documents": [{"_id": 1}, {"_id": 1}]}'),
             soar,
             asset,
@@ -372,7 +370,7 @@ def test_write_error_message_leaves_out_the_rest_of_the_reply(
     )
 
     with pytest.raises(ActionFailure) as error:
-        run_mongo_command(_write('{"insert": "p"}'), soar, asset)
+        run_command(_write('{"insert": "p"}'), soar, asset)
 
     assert "$clusterTime" not in str(error.value)
     assert "keyId" not in str(error.value)
@@ -387,7 +385,7 @@ def test_write_concern_error_fails_the_action(reply, soar, asset) -> None:
     with pytest.raises(
         ActionFailure, match="write concern error: waiting for replication timed out"
     ):
-        run_mongo_command(
+        run_command(
             _write('{"insert": "p", "documents": [{}]}'),
             soar,
             asset,
@@ -412,7 +410,7 @@ def test_bulk_write_errors_fail_the_action(reply, soar, asset) -> None:
         ActionFailure,
         match=r"bulkWrite command: 1 operation\(s\) failed, the first with: E11000",
     ):
-        run_mongo_command(
+        run_command(
             _write(
                 '{"bulkWrite": 1, "ops": [{"insert": 0, "document": {"_id": 1}}], '
                 '"nsInfo": [{"ns": "soar.people"}]}'
@@ -425,7 +423,7 @@ def test_bulk_write_errors_fail_the_action(reply, soar, asset) -> None:
 def test_bulk_write_without_errors_succeeds(reply, soar, asset) -> None:
     reply.update(nErrors=0, nInserted=1, cursor={"id": 0, "ns": "x", "firstBatch": []})
 
-    output = run_mongo_command(_write('{"bulkWrite": 1}'), soar, asset)
+    output = run_command(_write('{"bulkWrite": 1}'), soar, asset)
 
     assert _reply(output)["nInserted"] == 1
 
@@ -438,14 +436,14 @@ def test_reads_use_the_assets_read_preference(reply, monkeypatch, soar, asset) -
         property(lambda self: SecondaryPreferred()),
     )
 
-    run_mongo_command(_params('{"dbStats": 1}'), soar, asset)
+    run_command(_params('{"dbStats": 1}'), soar, asset)
 
     [(_, _, kwargs)] = reply["_calls"]
     assert kwargs["read_preference"] == SecondaryPreferred()
 
 
 def test_allow_writes_runs_on_the_primary(reply, soar, asset) -> None:
-    run_mongo_command(_write('{"dbStats": 1}'), soar, asset)
+    run_command(_write('{"dbStats": 1}'), soar, asset)
 
     [(_, _, kwargs)] = reply["_calls"]
     assert "read_preference" not in kwargs
@@ -456,7 +454,7 @@ def test_open_cursor_is_closed(reply, soar, asset) -> None:
         cursor={"id": 123456, "ns": "soar.people.archive", "firstBatch": [{"a": 1}]}
     )
 
-    output = run_mongo_command(_params('{"find": "people.archive"}'), soar, asset)
+    output = run_command(_params('{"find": "people.archive"}'), soar, asset)
 
     # Sent with the same read preference as the find, so it reaches that server
     [(_, _, find_kwargs), (name, args, kwargs)] = reply["_calls"]
@@ -473,7 +471,7 @@ def test_open_cursor_is_closed(reply, soar, asset) -> None:
 def test_exhausted_cursor_is_not_closed_again(reply, soar, asset) -> None:
     reply.update(cursor={"id": 0, "ns": "soar.people", "firstBatch": []})
 
-    run_mongo_command(_params('{"find": "people"}'), soar, asset)
+    run_command(_params('{"find": "people"}'), soar, asset)
 
     assert len(reply["_calls"]) == 1
 
@@ -490,7 +488,7 @@ def test_closing_a_cursor_has_a_short_time_limit(
 
     monkeypatch.setattr(mongomock.Database, "command", fake_command)
 
-    run_mongo_command(_params('{"find": "people"}'), soar, asset)
+    run_command(_params('{"find": "people"}'), soar, asset)
 
     assert limits[1] == ("killCursors", RUN_COMMAND_CLOSE_CURSOR_TIMEOUT)
 
@@ -503,6 +501,6 @@ def test_failure_to_close_a_cursor_is_ignored(mongo, monkeypatch, soar, asset) -
 
     monkeypatch.setattr(mongomock.Database, "command", fake_command)
 
-    output = run_mongo_command(_params('{"find": "people"}'), soar, asset)
+    output = run_command(_params('{"find": "people"}'), soar, asset)
 
     assert _reply(output)["ok"] == 1.0
