@@ -181,6 +181,8 @@ def test_load_bson_reads_extended_json() -> None:
         '{"a": {"$binary": {"base64": "AA=="}}}',
         # and decimal.InvalidOperation for a bad decimal
         '{"a": {"$numberDecimal": "x"}}',
+        # json raises RecursionError for very deep nesting
+        pytest.param("[" * 100_000, id="nested too deeply"),
     ],
 )
 def test_load_bson_fails_with_the_parameter_name(text) -> None:

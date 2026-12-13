@@ -24,7 +24,7 @@ from contextlib import nullcontext, suppress
 from typing import Any
 
 import pymongo
-from pydantic import ConfigDict
+from pydantic import ConfigDict, field_validator
 from pymongo.database import Database
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import ActionOutput, OutputField
@@ -67,10 +67,16 @@ class RunCommandParams(Params):
         required=False,
         default=False,
     )
-    timeout: int = Param(
+    timeout: int | None = Param(
         description="Time limit for the command, in seconds. Leave blank to use the asset's settings.",
         required=False,
     )
+
+    # A playbook can pass None for a blank checkbox; it means off
+    @field_validator("allow_writes", mode="before")
+    @classmethod
+    def _none_is_off(cls, value: Any) -> Any:
+        return False if value is None else value
 
 
 class CommandReplyOutput(ActionOutput):
@@ -214,7 +220,7 @@ def _close_cursor(
     collection = str(cursor.get("ns", "")).partition(".")[2]
     if collection:
         with (
-            suppress(MONGO_ERRORS),
+            suppress(*MONGO_ERRORS),
             pymongo.timeout(RUN_COMMAND_CLOSE_CURSOR_TIMEOUT),
         ):
             database.command(
@@ -266,7 +272,7 @@ def run_command(
     message = f"Ran the {name} command"
     if more_results:
         message += (
-            ". The reply holds only the first batch of results; more were available"
+            ". The reply holds only the first batch of results; more may be available"
         )
     soar.set_message(message)
     soar.set_summary(RunCommandSummary(command=name))

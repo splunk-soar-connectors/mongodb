@@ -109,11 +109,14 @@ def test_reply_is_returned_as_extended_json(commands, soar, asset) -> None:
     assert _reply(output) == {"n": 2, "_id": {"$oid": OID}, "ok": 1.0}
 
 
-def test_cluster_time_fields_are_left_out_of_the_reply(reply, soar, asset) -> None:
-    # MongoDB adds these to keep its servers' clocks in step; playbooks don't use them
+def test_internal_fields_are_left_out_of_the_reply(reply, soar, asset) -> None:
+    # MongoDB adds these for its own bookkeeping (clocks, replica set elections);
+    # playbooks don't use them. Values as Atlas sent them for an insert
     reply.update(
         n=1,
         operationTime={"t": 1796883364, "i": 19},
+        opTime={"ts": {"t": 1797153646, "i": 17}, "t": 748},
+        electionId=ObjectId("7fffffff00000000000002ec"),
         **{"$clusterTime": {"signature": {"keyId": 7662837245136601135}}},
     )
 
@@ -268,6 +271,18 @@ def test_allow_writes_is_off_by_default() -> None:
     assert RunCommandParams(command='{"ping": 1}').allow_writes is False
 
 
+def test_none_from_a_playbook_means_the_defaults(commands, soar, asset) -> None:
+    # A playbook can pass None for a blank optional parameter
+    params = RunCommandParams(
+        command='{"drop": "people"}', allow_writes=None, timeout=None
+    )
+
+    with pytest.raises(ActionFailure, match="not on the list of read-only commands"):
+        run_command(params, soar, asset)
+
+    assert commands == []
+
+
 @pytest.mark.parametrize("timeout", [0, -5])
 def test_timeout_must_be_positive(commands, soar, asset, timeout) -> None:
     with pytest.raises(ActionFailure, match="timeout must be greater than zero"):
@@ -396,6 +411,8 @@ def test_a_failed_write_keeps_the_reply(reply, soar, asset) -> None:
     reply.update(
         n=1,
         writeErrors=[{"index": 1, "code": 11000, "errmsg": "E11000 duplicate key"}],
+        opTime={"ts": {"t": 1797153646, "i": 17}, "t": 748},
+        electionId=ObjectId("7fffffff00000000000002ec"),
         **{"$clusterTime": {"clusterTime": 1}},
     )
 
@@ -411,7 +428,7 @@ def test_a_failed_write_keeps_the_reply(reply, soar, asset) -> None:
     assert row["command"] == "insert"
     assert row["response"]["n"] == 1
     assert row["response"]["writeErrors"][0]["code"] == 11000
-    assert "$clusterTime" not in row["response"]
+    assert not {"$clusterTime", "opTime", "electionId"} & row["response"].keys()
 
 
 def test_write_error_message_leaves_out_the_rest_of_the_reply(
@@ -524,7 +541,7 @@ def test_open_cursor_is_closed(reply, soar, asset) -> None:
     assert _reply(output)["cursor"]["firstBatch"] == [{"a": 1}]
     assert soar.message == (
         "Ran the find command. The reply holds only the first batch of results; "
-        "more were available"
+        "more may be available"
     )
 
 
@@ -537,7 +554,9 @@ def test_a_list_command_with_more_results_says_so(reply, soar, asset) -> None:
         _params('{"listCollections": 1, "cursor": {"batchSize": 1}}'), soar, asset
     )
 
-    assert soar.message.endswith("only the first batch of results; more were available")
+    assert soar.message.endswith(
+        "only the first batch of results; more may be available"
+    )
 
 
 def test_exhausted_cursor_is_not_closed_again(reply, soar, asset) -> None:

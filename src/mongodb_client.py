@@ -27,9 +27,10 @@ from soar_sdk.exceptions import ActionFailure
 from .asset import Asset
 
 # Errors pymongo raises for a bad request: server errors, BSON encoding errors,
-# and the checks it runs before sending (for example an update without $ operators,
-# or a filter that is not a document)
-MONGO_ERRORS = (PyMongoError, BSONError, TypeError, ValueError)
+# the checks it runs before sending (for example an update without $ operators,
+# or a filter that is not a document), and OverflowError for an integer larger
+# than 8 bytes
+MONGO_ERRORS = (PyMongoError, BSONError, TypeError, ValueError, OverflowError)
 
 
 def _auth_fields(asset: Asset) -> dict[str, Any]:
@@ -118,8 +119,16 @@ def load_bson(text: str, what: str) -> Any:
     try:
         return bson_loads(text)
     # KeyError: a type missing a part, e.g. {"$binary": {"base64": "AA=="}}.
-    # ArithmeticError: e.g. {"$numberDecimal": "x"} (decimal.InvalidOperation)
-    except (ValueError, TypeError, KeyError, ArithmeticError, BSONError) as e:
+    # ArithmeticError: e.g. {"$numberDecimal": "x"} (decimal.InvalidOperation).
+    # RecursionError: JSON nested too deeply to parse
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        ArithmeticError,
+        RecursionError,
+        BSONError,
+    ) as e:
         raise ActionFailure(f"Unable to load {what}: {e}") from e
 
 

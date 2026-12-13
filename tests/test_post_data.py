@@ -119,6 +119,22 @@ def test_server_rejecting_the_document_fails(mongo, soar, asset, monkeypatch) ->
     )
 
 
+def test_an_integer_over_8_bytes_fails(mongo, soar, asset, monkeypatch) -> None:
+    # pymongo raises OverflowError when it encodes the document
+    monkeypatch.setattr(
+        mongomock.Collection,
+        "insert_one",
+        raise_error(OverflowError("MongoDB can only handle up to 8-byte ints")),
+    )
+
+    with pytest.raises(ActionFailure) as error:
+        post_data(_params('{"a": 100000000000000000000000}'), soar, asset)
+
+    assert error.value.message == (
+        "Unable to add to database: MongoDB can only handle up to 8-byte ints"
+    )
+
+
 def test_failed_post_keeps_its_parameters_and_stores_no_row(mongo, soar, asset) -> None:
     result = post_data_action(_params('{"a": not json}'), soar, asset)
 

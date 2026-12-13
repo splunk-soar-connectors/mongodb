@@ -53,8 +53,8 @@ the same as `db.runCommand()` in the MongoDB shell:
 
 The server's reply is stored in **response** as MongoDB Extended JSON, so playbooks can read its
 fields, for example `action_result.data.*.response.n` for a count or
-`action_result.data.*.response.cursor.firstBatch` for a find. The `$clusterTime` and
-`operationTime` fields MongoDB adds to every reply for its own use are left out. A command the server rejects fails
+`action_result.data.*.response.cursor.firstBatch` for a find. The fields MongoDB adds to replies for its own use
+(`$clusterTime`, `operationTime`, and `opTime` and `electionId` on a replica set) are left out. A command the server rejects fails
 the action with the server's message, and so does a write whose reply lists `writeErrors` or a
 `writeConcernError` (for example an insert with a duplicate `_id`). Read-only commands follow the read preference set on the
 asset; with **allow_writes** checked, commands run on the primary. A reply with a cursor holds only

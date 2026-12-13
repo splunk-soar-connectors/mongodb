@@ -56,10 +56,17 @@ RUN_COMMAND_READ_ONLY_COMMANDS = frozenset(
 # Aggregation stages that write their results to a collection
 RUN_COMMAND_WRITE_STAGES = frozenset({"$out", "$merge"})
 
-# Fields MongoDB adds to every reply to keep its servers' clocks in step. They
-# mean nothing to a playbook (and $clusterTime carries a signature), so run mongo
-# command leaves them out of the stored reply
-RUN_COMMAND_INTERNAL_REPLY_FIELDS = ("$clusterTime", "operationTime")
+# Fields MongoDB adds to replies for its own bookkeeping: $clusterTime and
+# operationTime keep the servers' clocks in step, and a replica set adds opTime
+# and electionId to write replies. They mean nothing to a playbook (and
+# $clusterTime carries a signature), so run command leaves them out of the
+# stored reply
+RUN_COMMAND_INTERNAL_REPLY_FIELDS = (
+    "$clusterTime",
+    "operationTime",
+    "opTime",
+    "electionId",
+)
 
 # Seconds run command waits to close a leftover cursor before giving up
 RUN_COMMAND_CLOSE_CURSOR_TIMEOUT = 5
