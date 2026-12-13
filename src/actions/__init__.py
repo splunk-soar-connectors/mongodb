@@ -97,7 +97,8 @@ def register_actions(app: App) -> App:
         description="Run a MongoDB database command on the asset's database",
         verbose=(
             "Only read-only commands run unless <b>allow_writes</b> is checked. "
-            "A find or aggregate reply holds only the first batch of results."
+            "A reply with a cursor (find, aggregate, listCollections, listIndexes) "
+            "holds only the first batch of results."
         ),
         action_type="generic",
         read_only=False,

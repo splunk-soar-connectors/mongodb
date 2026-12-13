@@ -62,6 +62,13 @@ def test_cells_show_nested_values_as_json_and_missing_ones_empty() -> None:
     ]
 
 
+def test_documents_without_id_get_no_id_column() -> None:
+    # For example from a view that leaves _id out: same columns as legacy
+    context = display_query_results.__wrapped__(_outputs([{"key1": "one"}]))
+
+    assert context == {"headers": ["key1"], "rows": [["one"]]}
+
+
 def test_no_documents_gives_no_rows() -> None:
     assert display_query_results.__wrapped__([]) == {"headers": [], "rows": []}
 

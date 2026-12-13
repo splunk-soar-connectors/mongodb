@@ -173,7 +173,15 @@ def test_load_bson_reads_extended_json() -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ['{"_id": badbsonjson}', '{"_id": {"$oid": "not-an-object-id"}}', ""],
+    [
+        '{"_id": badbsonjson}',
+        '{"_id": {"$oid": "not-an-object-id"}}',
+        "",
+        # bson raises KeyError for a type with a part missing
+        '{"a": {"$binary": {"base64": "AA=="}}}',
+        # and decimal.InvalidOperation for a bad decimal
+        '{"a": {"$numberDecimal": "x"}}',
+    ],
 )
 def test_load_bson_fails_with_the_parameter_name(text) -> None:
     with pytest.raises(ActionFailure) as error:

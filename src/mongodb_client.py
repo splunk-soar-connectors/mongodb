@@ -117,7 +117,9 @@ def load_bson(text: str, what: str) -> Any:
     """
     try:
         return bson_loads(text)
-    except (ValueError, TypeError, BSONError) as e:
+    # KeyError: a type missing a part, e.g. {"$binary": {"base64": "AA=="}}.
+    # ArithmeticError: e.g. {"$numberDecimal": "x"} (decimal.InvalidOperation)
+    except (ValueError, TypeError, KeyError, ArithmeticError, BSONError) as e:
         raise ActionFailure(f"Unable to load {what}: {e}") from e
 
 

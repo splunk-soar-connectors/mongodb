@@ -147,4 +147,20 @@ def test_a_document_field_called_id_is_never_read_as_its_id() -> None:
         by_alias=True
     )
 
-    assert stored == {"_id": None, "id": 5, "key1": "x"}
+    assert stored == {"id": 5, "key1": "x"}
+
+
+def test_a_document_without_id_is_stored_as_it_is() -> None:
+    # A view can leave _id out. The SDK would add None for the missing field, and
+    # because "id" is only the field's Python name, also a separate "id" field
+    stored = GetDataOutput.model_validate({"key1": "x"}).model_dump(by_alias=True)
+
+    assert stored == {"key1": "x"}
+
+
+def test_a_document_with_a_null_id_keeps_it() -> None:
+    stored = GetDataOutput.model_validate({"_id": None, "key1": "x"}).model_dump(
+        by_alias=True
+    )
+
+    assert stored == {"_id": None, "key1": "x"}

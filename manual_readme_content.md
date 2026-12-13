@@ -10,8 +10,9 @@ This app uses PyMongo 4.20, which supports MongoDB server 4.4 and later.
 The **host** can be a host name with a port (for example `mongodb.example.com:27017`) or a MongoDB
 connection string (for example `mongodb://mongodb.example.com:27017/?authSource=admin`). A username
 and password in the connection string are used when the **username** and **password** fields are
-blank; when the fields are set, they are used instead. **auth_fields** takes a JSON object of other
-PyMongo client options, for example `{"authSource": "admin", "tls": true}`.
+blank; when the fields are set, they are used instead. The **host** is not stored encrypted, so put
+the password in the **password** field, not in the connection string. **auth_fields** takes a JSON
+object of other PyMongo client options, for example `{"authSource": "admin", "tls": true}`.
 
 ### On Creating New Databases and Collections
 
@@ -56,12 +57,16 @@ fields, for example `action_result.data.*.response.n` for a count or
 `operationTime` fields MongoDB adds to every reply for its own use are left out. A command the server rejects fails
 the action with the server's message, and so does a write whose reply lists `writeErrors` or a
 `writeConcernError` (for example an insert with a duplicate `_id`). Read-only commands follow the read preference set on the
-asset; with **allow_writes** checked, commands run on the primary. A `find` or `aggregate` reply
-holds only the first batch of results (up to 101 documents by default); use **get data** to read a
-whole collection.
+asset; with **allow_writes** checked, commands run on the primary. A reply with a cursor holds only
+the first batch of results: up to 101 documents for `find` and `aggregate` by default, and for
+`listCollections` and `listIndexes` all of them unless the command sets `cursor.batchSize`. When
+more results were available, the action message says so and `response.cursor.id` is not 0; use
+**get data** to read a whole collection. When a write fails, the server's reply (for example `n`
+and `writeErrors`) is still stored in **response**.
 
 With **allow_writes** checked, a command can drop collections or manage users, so give the asset a
-MongoDB user with only the roles your playbooks need.
+MongoDB user with only the roles your playbooks need. The command is stored with the action run,
+like every action parameter, so don't put passwords in it (for example the `pwd` of `createUser`).
 
 ## PyMongo
 

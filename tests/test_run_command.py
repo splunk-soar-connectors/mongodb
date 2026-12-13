@@ -391,6 +391,29 @@ def test_write_errors_fail_the_action(reply, soar, asset) -> None:
         )
 
 
+def test_a_failed_write_keeps_the_reply(reply, soar, asset) -> None:
+    # Some documents may have been written; playbooks can read n and writeErrors
+    reply.update(
+        n=1,
+        writeErrors=[{"index": 1, "code": 11000, "errmsg": "E11000 duplicate key"}],
+        **{"$clusterTime": {"clusterTime": 1}},
+    )
+
+    result = run_command_action(
+        _write('{"insert": "p", "documents": [{"_id": 1}, {"_id": 1}]}'),
+        soar,
+        asset,
+    )
+
+    assert result.get_status() is False
+    assert "E11000 duplicate key. 1 document(s) written." in result.get_message()
+    [row] = result.get_data()
+    assert row["command"] == "insert"
+    assert row["response"]["n"] == 1
+    assert row["response"]["writeErrors"][0]["code"] == 11000
+    assert "$clusterTime" not in row["response"]
+
+
 def test_write_error_message_leaves_out_the_rest_of_the_reply(
     reply, soar, asset
 ) -> None:
@@ -497,8 +520,24 @@ def test_open_cursor_is_closed(reply, soar, asset) -> None:
         {"cursors": [123456], **find_kwargs},
     )
     assert "read_preference" in kwargs
-    # The reply still has the first batch
+    # The reply still has the first batch, and the message says there was more
     assert _reply(output)["cursor"]["firstBatch"] == [{"a": 1}]
+    assert soar.message == (
+        "Ran the find command. The reply holds only the first batch of results; "
+        "more were available"
+    )
+
+
+def test_a_list_command_with_more_results_says_so(reply, soar, asset) -> None:
+    # listCollections and listIndexes fill the first batch unless the command
+    # sets cursor.batchSize
+    reply.update(cursor={"id": 99, "ns": "soar.$cmd.listCollections", "firstBatch": []})
+
+    run_command(
+        _params('{"listCollections": 1, "cursor": {"batchSize": 1}}'), soar, asset
+    )
+
+    assert soar.message.endswith("only the first batch of results; more were available")
 
 
 def test_exhausted_cursor_is_not_closed_again(reply, soar, asset) -> None:
@@ -507,6 +546,7 @@ def test_exhausted_cursor_is_not_closed_again(reply, soar, asset) -> None:
     run_command(_params('{"find": "people"}'), soar, asset)
 
     assert len(reply["_calls"]) == 1
+    assert soar.message == "Ran the find command"
 
 
 def test_closing_a_cursor_has_a_short_time_limit(

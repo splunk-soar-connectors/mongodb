@@ -139,6 +139,14 @@ def check_read_only(command: dict[str, Any]) -> None:
         )
 
 
+class WriteErrorFailure(ActionFailure):
+    """A write the server answered with errors. Keeps the reply for the result."""
+
+    def __init__(self, message: str, output: "RunCommandOutput") -> None:
+        super().__init__(message)
+        self.output = output
+
+
 def _check_write_errors(name: str, reply: dict[str, Any]) -> None:
     """Fail when a write command was only partly or not at all applied.
 
@@ -186,10 +194,13 @@ def _check_write_errors(name: str, reply: dict[str, Any]) -> None:
 
 def _close_cursor(
     database: Database, reply: dict[str, Any], options: dict[str, Any]
-) -> None:
-    """Close the server cursor a find or aggregate leaves open.
+) -> bool:
+    """Close the server cursor a command leaves open, and say if there was one.
 
-    Only the first batch is returned, so the rest of the results are not needed.
+    An open cursor means more results than the first batch: find and aggregate
+    return 101 documents in it by default, and listCollections and listIndexes
+    fill it unless the command sets cursor.batchSize. Only the first batch is
+    returned, so the rest of the results are not needed.
     Best effort: it is sent with the command's read preference and a short time
     limit, so an unreachable server can't hold up a command that already ran.
     With a primary read preference it reaches the server that holds the cursor;
@@ -199,12 +210,17 @@ def _close_cursor(
     """
     cursor = reply.get("cursor")
     if not isinstance(cursor, dict) or not cursor.get("id"):
-        return
+        return False
     collection = str(cursor.get("ns", "")).partition(".")[2]
-    if not collection:
-        return
-    with suppress(MONGO_ERRORS), pymongo.timeout(RUN_COMMAND_CLOSE_CURSOR_TIMEOUT):
-        database.command("killCursors", collection, cursors=[cursor["id"]], **options)
+    if collection:
+        with (
+            suppress(MONGO_ERRORS),
+            pymongo.timeout(RUN_COMMAND_CLOSE_CURSOR_TIMEOUT),
+        ):
+            database.command(
+                "killCursors", collection, cursors=[cursor["id"]], **options
+            )
+    return True
 
 
 def run_command(
@@ -233,16 +249,28 @@ def run_command(
                 reply = database.command(command, **options)
         except MONGO_ERRORS as e:
             raise ActionFailure(f"Error running the {name} command: {e}") from e
-        _close_cursor(database, reply, options)
-
-    _check_write_errors(name, reply)
+        more_results = _close_cursor(database, reply, options)
 
     for field in RUN_COMMAND_INTERNAL_REPLY_FIELDS:
         reply.pop(field, None)
+    output = RunCommandOutput(
+        command=name, response=CommandReplyOutput(**to_json(reply))
+    )
 
-    soar.set_message(f"Ran the {name} command")
+    try:
+        _check_write_errors(name, reply)
+    except ActionFailure as e:
+        # Keep the reply, so a playbook can read n and writeErrors
+        raise WriteErrorFailure(e.message, output) from None
+
+    message = f"Ran the {name} command"
+    if more_results:
+        message += (
+            ". The reply holds only the first batch of results; more were available"
+        )
+    soar.set_message(message)
     soar.set_summary(RunCommandSummary(command=name))
-    return RunCommandOutput(command=name, response=CommandReplyOutput(**to_json(reply)))
+    return output
 
 
 def run_command_action(params: RunCommandParams, soar: SOARClient, asset: Asset):
@@ -252,5 +280,11 @@ def run_command_action(params: RunCommandParams, soar: SOARClient, asset: Asset)
     try:
         return run_command(params, soar, asset)
     except ActionFailure as e:
-        # Keep the parameters on a failed run too, as the other actions do
-        return failed_result("run command", params, e)
+        # Keep the parameters on a failed run too, as the other actions do,
+        # and the reply of a write the server answered with errors
+        data = (
+            e.output.model_dump(by_alias=True)
+            if isinstance(e, WriteErrorFailure)
+            else None
+        )
+        return failed_result("run command", params, e, data=data)
