@@ -23,7 +23,6 @@ def failed_result(
     params: Params,
     error: ActionFailure,
     data: dict[str, Any] | None = None,
-    message_field: str | None = None,
 ) -> ActionResult:
     """Build the result of a failed action, keeping its parameters.
 
@@ -31,15 +30,11 @@ def failed_result(
     a row of None. Legacy showed the parameters the action ran with, so build the
     failed result here with them.
 
-    `data` becomes the result's row. With `message_field`, the row also gets the
-    failure message under that key, for a table column that shows the message.
+    `data`, when given, becomes the result's row.
     """
     error.set_action_name(action_name)
     message = str(error)
     result = ActionResult(status=False, message=message, param=params.model_dump())
-    row = dict(data or {})
-    if message_field:
-        row[message_field] = message
-    if row:
-        result.add_data(row)
+    if data:
+        result.add_data(data)
     return result

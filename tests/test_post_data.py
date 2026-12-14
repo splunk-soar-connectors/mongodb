@@ -16,7 +16,8 @@
 import mongomock
 import pytest
 from bson import ObjectId
-from pymongo.errors import WriteError
+from pymongo.errors import BulkWriteError, WriteError
+from pymongo.results import InsertManyResult, InsertOneResult
 from soar_sdk.action_results import ActionResult
 from soar_sdk.exceptions import ActionFailure
 
@@ -42,7 +43,8 @@ def test_post_one_document(mongo, soar, asset) -> None:
     assert stored["key2"] == {"sub": 1}
     # The new ObjectId, in the form a later filter can use
     [row] = [r.model_dump(by_alias=True) for r in rows]
-    assert row == {"_id": {"$oid": str(stored["_id"])}, "status": "success"}
+    # Only the new ID: the action status stays in action_result.status
+    assert row == {"_id": {"$oid": str(stored["_id"])}}
     assert soar.message == "Successfully added to database"
 
 
@@ -133,6 +135,63 @@ def test_an_integer_over_8_bytes_fails(mongo, soar, asset, monkeypatch) -> None:
     assert error.value.message == (
         "Unable to add to database: MongoDB can only handle up to 8-byte ints"
     )
+
+
+def test_a_partial_insert_says_which_document_failed_and_how_many_were_written(
+    mongo, soar, asset
+) -> None:
+    mongo.database()[COLLECTION].insert_one({"_id": 2})
+
+    with pytest.raises(ActionFailure) as error:
+        post_data(_params('[{"_id": 1}, {"_id": 2}, {"_id": 3}]'), soar, asset)
+
+    # MongoDB inserts in order and stops at the first error; _id 1 stays written
+    assert error.value.message.startswith(
+        "Unable to add to database: document 1 failed: E11000"
+    )
+    assert error.value.message.endswith(". 1 document(s) written.")
+    assert [d["_id"] for d in mongo.database()[COLLECTION].find()] == [2, 1]
+
+
+def test_a_write_concern_error_is_reported(mongo, soar, asset, monkeypatch) -> None:
+    details = {
+        "writeErrors": [],
+        "writeConcernErrors": [{"errmsg": "waiting for replication timed out"}],
+        "nInserted": 2,
+    }
+    monkeypatch.setattr(
+        mongomock.Collection, "insert_many", raise_error(BulkWriteError(details))
+    )
+
+    with pytest.raises(ActionFailure) as error:
+        post_data(_params('[{"a": 1}, {"a": 2}]'), soar, asset)
+
+    assert error.value.message == (
+        "Unable to add to database: write concern error: waiting for replication "
+        "timed out. 2 document(s) written."
+    )
+
+
+@pytest.mark.parametrize(
+    "method, data, result",
+    [
+        ("insert_one", '{"_id": 1}', InsertOneResult(1, acknowledged=False)),
+        ("insert_many", '[{"_id": 1}]', InsertManyResult([1], acknowledged=False)),
+    ],
+)
+def test_an_unacknowledged_insert_says_it_was_not_confirmed(
+    mongo, soar, asset, monkeypatch, method, data, result
+) -> None:
+    # With write concern w=0 MongoDB confirms nothing
+    monkeypatch.setattr(mongomock.Collection, method, lambda *a, **k: result)
+
+    rows = post_data(_params(data), soar, asset)
+
+    assert soar.message == (
+        "Sent the data without acknowledgement (write concern w=0), so MongoDB did "
+        "not confirm that it was added"
+    )
+    assert [r.model_dump(by_alias=True) for r in rows] == [{"_id": 1}]
 
 
 def test_failed_post_keeps_its_parameters_and_stores_no_row(mongo, soar, asset) -> None:

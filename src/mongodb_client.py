@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import json
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -31,6 +32,14 @@ from .asset import Asset
 # or a filter that is not a document), and OverflowError for an integer larger
 # than 8 bytes
 MONGO_ERRORS = (PyMongoError, BSONError, TypeError, ValueError, OverflowError)
+
+# The login part of a mongodb:// or mongodb+srv:// Host, between :// and @
+_HOST_LOGIN = re.compile(r"^\s*mongodb(?:\+srv)?://([^@/?#]*)@", re.IGNORECASE)
+
+_UNENCRYPTED_FIELD_MESSAGE = (
+    "{field} is not stored encrypted, so it can't hold a password. Put the "
+    "password in the Password field instead."
+)
 
 
 def _auth_fields(asset: Asset) -> dict[str, Any]:
@@ -52,14 +61,33 @@ def _auth_fields(asset: Asset) -> dict[str, Any]:
             "JSON String for Other Authentication Fields must be a JSON object, "
             'for example {"authSource": "admin"}'
         )
+    # pymongo reads option names in any letter case
+    if any(str(key).lower() == "password" for key in fields):
+        raise ActionFailure(
+            _UNENCRYPTED_FIELD_MESSAGE.format(
+                field="JSON String for Other Authentication Fields"
+            )
+        )
     return fields
+
+
+def _check_host_has_no_password(host: str) -> None:
+    """Fail when a mongodb:// Host has a password, e.g. mongodb://user:pass@host.
+
+    Host is a plain asset field, so a password in it would be stored and shown
+    unencrypted. A username alone is fine and is used.
+    """
+    login = _HOST_LOGIN.match(host or "")
+    if login and login.group(1).partition(":")[2]:
+        raise ActionFailure(_UNENCRYPTED_FIELD_MESSAGE.format(field="Host"))
 
 
 def create_client(asset: Asset) -> pymongo.MongoClient:
     """Create a MongoDB client for the asset. It connects on first use."""
+    _check_host_has_no_password(asset.host)
     options = _auth_fields(asset)
     # Only pass a login the asset has. Legacy always passed username= and password=,
-    # so their None replaced a login written in the Host connection string
+    # so their None replaced a username written in the Host connection string
     if asset.username:
         options["username"] = asset.username
     if asset.password:

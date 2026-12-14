@@ -8,11 +8,13 @@ This app uses PyMongo 4.20, which supports MongoDB server 4.4 and later.
 ### Connecting
 
 The **host** can be a host name with a port (for example `mongodb.example.com:27017`) or a MongoDB
-connection string (for example `mongodb://mongodb.example.com:27017/?authSource=admin`). A username
-and password in the connection string are used when the **username** and **password** fields are
-blank; when the fields are set, they are used instead. The **host** is not stored encrypted, so put
-the password in the **password** field, not in the connection string. **auth_fields** takes a JSON
-object of other PyMongo client options, for example `{"authSource": "admin", "tls": true}`.
+connection string (for example `mongodb://mongodb.example.com:27017/?authSource=admin`). The
+**host** and **auth_fields** are not stored encrypted, so the app refuses a password in them: put
+the password in the **password** field. A username in the connection string is used when the
+**username** field is blank. **auth_fields** takes a JSON object of other PyMongo client options,
+for example `{"authSource": "admin", "tls": true}`. With a write concern of `w=0` (for example
+`{"w": 0}`), MongoDB confirms no writes, so post data, update data and delete data report no
+counts.
 
 ### On Creating New Databases and Collections
 
@@ -66,7 +68,8 @@ and `writeErrors`) is still stored in **response**.
 
 With **allow_writes** checked, a command can drop collections or manage users, so give the asset a
 MongoDB user with only the roles your playbooks need. The command is stored with the action run,
-like every action parameter, so don't put passwords in it (for example the `pwd` of `createUser`).
+like every action parameter, so a command with a password (the `pwd` of `createUser` or
+`updateUser`) is not run; create or change MongoDB users outside SOAR.
 
 ## PyMongo
 

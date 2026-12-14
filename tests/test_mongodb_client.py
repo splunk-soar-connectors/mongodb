@@ -112,22 +112,67 @@ def _real_client_login(monkeypatch, asset) -> tuple[str, str] | None:
         client.close()
 
 
-def test_login_in_the_host_uri_is_kept_when_login_fields_are_blank(monkeypatch) -> None:
-    # Legacy passed username=None and password=None, which made pymongo drop the
-    # login written in the URI, so the asset connected without logging in
+@pytest.mark.parametrize(
+    "host",
+    [
+        "mongodb://uriuser:uripass@mongo.example:27017",  # pragma: allowlist secret
+        "mongodb+srv://uriuser:uripass@cluster0.example.net/?retryWrites=true",  # pragma: allowlist secret
+        "  MONGODB://uriuser:uripass@mongo.example",  # pragma: allowlist secret
+    ],
+)
+def test_a_password_in_the_host_is_refused(mongo, host) -> None:
+    # Host is a plain asset field, so a password in it would not be encrypted
+    with pytest.raises(ActionFailure) as error:
+        create_client(make_asset(host=host, username=None, password=None))
+
+    assert error.value.message == (
+        "Host is not stored encrypted, so it can't hold a password. Put the "
+        "password in the Password field instead."
+    )
+    assert mongo.created == []
+
+
+@pytest.mark.parametrize("key", ["password", "Password"])
+def test_a_password_in_other_authentication_fields_is_refused(mongo, key) -> None:
+    # pymongo reads option names in any letter case
+    with pytest.raises(ActionFailure) as error:
+        create_client(make_asset(auth_fields=f'{{"{key}": "x"}}'))
+
+    assert error.value.message.startswith(
+        "JSON String for Other Authentication Fields is not stored encrypted"
+    )
+    assert mongo.created == []
+
+
+def test_a_username_in_the_host_is_used_with_the_password_field(monkeypatch) -> None:
+    # Legacy passed username=None, which made pymongo drop the username in the URI
     asset = make_asset(
-        host="mongodb://uriuser:uripass@mongo.example:27017/?authSource=admin",  # pragma: allowlist secret
+        host="mongodb://uriuser@mongo.example:27017/?authSource=admin",
         username=None,
-        password=None,
     )
 
     assert _real_client_login(monkeypatch, asset) == ("uriuser", "admin")
 
 
-def test_login_fields_win_over_a_login_in_the_host_uri(monkeypatch) -> None:
-    asset = make_asset(host="mongodb://uriuser:uripass@mongo.example:27017")
+def test_login_fields_win_over_a_username_in_the_host(monkeypatch) -> None:
+    asset = make_asset(host="mongodb://uriuser@mongo.example:27017")
 
     assert _real_client_login(monkeypatch, asset) == (FAKE_USERNAME, "admin")
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "mongo.example:27017",
+        "mongodb://mongo.example:27017/?authSource=admin",
+        "mongodb://uriuser:@mongo.example:27017",
+        "mongodb://mongo.example:27017/?appName=a:b@c",
+    ],
+)
+def test_a_host_without_a_password_is_accepted(mongo, host) -> None:
+    create_client(make_asset(host=host))
+
+    assert len(mongo.created) == 1
 
 
 def test_invalid_host_uri_fails_with_a_readable_error() -> None:

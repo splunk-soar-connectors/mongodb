@@ -16,6 +16,7 @@
 import mongomock
 import pytest
 from pymongo.errors import OperationFailure
+from pymongo.results import DeleteResult, UpdateResult
 from soar_sdk.action_results import ActionResult
 from soar_sdk.exceptions import ActionFailure
 
@@ -50,11 +51,8 @@ def test_update_changes_every_matching_document(mongo, documents, soar, asset) -
     )
 
     assert [d["key1"] for d in documents.find()] == ["updated", "updated", "b"]
-    # The table's Message and Modified Count columns
-    assert output.model_dump() == {
-        "message": "Successfully updated data",
-        "modified_count": 2,
-    }
+    # No data rows, as legacy: the Modified Count column reads the summary
+    assert output == []
     assert soar.summary.modified_count == 2
     assert soar.message == "Successfully updated data"
 
@@ -62,9 +60,8 @@ def test_update_changes_every_matching_document(mongo, documents, soar, asset) -
 def test_update_matching_nothing_succeeds_with_zero(
     mongo, documents, soar, asset
 ) -> None:
-    output = update_data(_update('{"key1": "z"}', '{"$set": {"x": 1}}'), soar, asset)
+    update_data(_update('{"key1": "z"}', '{"$set": {"x": 1}}'), soar, asset)
 
-    assert output.modified_count == 0
     assert soar.summary.modified_count == 0
 
 
@@ -99,7 +96,7 @@ def test_update_on_a_missing_collection_fails(mongo, documents, soar, asset) -> 
     assert error.value.message == "Specified collection does not exist"
 
 
-def test_failed_update_shows_the_error_in_the_message_column(
+def test_failed_update_keeps_its_parameters_and_stores_no_row(
     mongo, documents, soar, asset
 ) -> None:
     params = _update("{}", '{"badoperator": "fail"}')
@@ -109,7 +106,7 @@ def test_failed_update_shows_the_error_in_the_message_column(
     assert isinstance(result, ActionResult)
     assert result.get_status() is False
     assert result.get_param() == params.model_dump()
-    assert result.get_data() == [{"message": result.get_message()}]
+    assert result.get_data() == []
     assert result.get_message() == (
         "Action failure in update data: "
         "Error updating data: update only works with $ operators"
@@ -123,10 +120,7 @@ def test_delete_removes_every_matching_document(mongo, documents, soar, asset) -
     output = delete_data(_delete('{"key1": "a"}'), soar, asset)
 
     assert [d["_id"] for d in documents.find()] == [3]
-    assert output.model_dump() == {
-        "message": "Successfully deleted data",
-        "deleted_count": 2,
-    }
+    assert output == []
     assert soar.summary.deleted_count == 2
     assert soar.message == "Successfully deleted data"
 
@@ -135,9 +129,9 @@ def test_delete_with_exists_filter_empties_the_collection(
     mongo, documents, soar, asset
 ) -> None:
     # The filter the app tests use to clean up
-    output = delete_data(_delete('{"_id": {"$exists": true}}'), soar, asset)
+    delete_data(_delete('{"_id": {"$exists": true}}'), soar, asset)
 
-    assert output.deleted_count == 3
+    assert soar.summary.deleted_count == 3
     assert list(documents.find()) == []
 
 
@@ -172,7 +166,7 @@ def test_delete_server_error_fails(mongo, documents, soar, asset, monkeypatch) -
     )
 
 
-def test_failed_delete_shows_the_error_in_the_message_column(
+def test_failed_delete_keeps_its_parameters_and_stores_no_row(
     mongo, documents, soar, asset
 ) -> None:
     params = _delete('{"_id": badbsonjson}')
@@ -181,4 +175,44 @@ def test_failed_delete_shows_the_error_in_the_message_column(
 
     assert result.get_status() is False
     assert result.get_param() == params.model_dump()
-    assert result.get_data() == [{"message": result.get_message()}]
+    assert result.get_data() == []
+
+
+# write concern w=0
+
+
+@pytest.mark.parametrize(
+    "run, method, result, message",
+    [
+        (
+            lambda soar, asset: update_data(
+                _update("{}", '{"$set": {"x": 1}}'), soar, asset
+            ),
+            "update_many",
+            UpdateResult({}, acknowledged=False),
+            (
+                "Sent the update without acknowledgement (write concern w=0), so "
+                "MongoDB did not confirm how many documents were updated"
+            ),
+        ),
+        (
+            lambda soar, asset: delete_data(_delete("{}"), soar, asset),
+            "delete_many",
+            DeleteResult({}, acknowledged=False),
+            (
+                "Sent the delete without acknowledgement (write concern w=0), so "
+                "MongoDB did not confirm how many documents were deleted"
+            ),
+        ),
+    ],
+    ids=["update", "delete"],
+)
+def test_an_unacknowledged_write_reports_no_count(
+    mongo, documents, soar, asset, monkeypatch, run, method, result, message
+) -> None:
+    # Reading the count of a w=0 result raises, in legacy too
+    monkeypatch.setattr(mongomock.Collection, method, lambda *a, **k: result)
+
+    assert run(soar, asset) == []
+    assert soar.message == message
+    assert soar.summary is None

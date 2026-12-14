@@ -11,6 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from typing import Any
+
+from pymongo.errors import BulkWriteError
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import OutputField
 from soar_sdk.exceptions import ActionFailure
@@ -20,7 +23,7 @@ from ..asset import Asset
 from ..consts import (
     COLLECTION_CEF_TYPE,
     POST_DATA_SUCCESS,
-    STATUS_SUCCESS,
+    UNACKNOWLEDGED_WRITE,
 )
 from ..mongodb_client import (
     MONGO_ERRORS,
@@ -41,14 +44,30 @@ class PostDataParams(Params):
 
 
 class PostDataOutput(DocumentOutput):
-    # Field order sets the table column order: New IDs, then Status, as legacy
     id: BsonValue = OutputField(
         alias="_id", example_values=[EXAMPLE_OBJECT_ID, 1], column_name="New IDs"
     )
-    # Legacy's Status column showed the action status; SDK tables only show output
-    # fields, so it is stored on each new-document row
-    status: str | None = OutputField(
-        example_values=[STATUS_SUCCESS], column_name="Status"
+
+
+def _insert_failure(details: dict[str, Any]) -> str:
+    """Say which document failed and how many were written before it.
+
+    Documents are inserted in order and the insert stops at the first error, so
+    the documents before it stay written.
+    """
+    errors = details.get("writeErrors") or []
+    if not errors:
+        concern = (details.get("writeConcernErrors") or [{}])[0]
+        reason = f"write concern error: {concern.get('errmsg', 'unknown error')}"
+    else:
+        first = errors[0]
+        reason = (
+            f"document {first.get('index', '?')} failed: "
+            f"{first.get('errmsg', 'unknown error')}"
+        )
+    return (
+        f"Unable to add to database: {reason}. "
+        f"{details.get('nInserted', 0)} document(s) written."
     )
 
 
@@ -63,20 +82,26 @@ def post_data(
         try:
             collection = get_collection(database, params.collection)
             if isinstance(data, dict):
-                new_ids = [collection.insert_one(data).inserted_id]
+                result = collection.insert_one(data)
+                new_ids = [result.inserted_id]
             else:
-                new_ids = collection.insert_many(data).inserted_ids
+                result = collection.insert_many(data)
+                new_ids = result.inserted_ids
+        except BulkWriteError as e:
+            raise ActionFailure(_insert_failure(e.details)) from e
         except MONGO_ERRORS as e:
             raise ActionFailure(f"Unable to add to database: {e}") from e
 
-    soar.set_message(POST_DATA_SUCCESS)
+    if result.acknowledged:
+        soar.set_message(POST_DATA_SUCCESS)
+    else:
+        soar.set_message(
+            UNACKNOWLEDGED_WRITE.format(what="data", result="that it was added")
+        )
     # One row per new document. MongoDB adds an ObjectId _id when the data has
     # none, so data.*._id is always the value to use in later filters
     return [
-        PostDataOutput.model_validate(
-            {"_id": to_json(new_id), "status": STATUS_SUCCESS}
-        )
-        for new_id in new_ids
+        PostDataOutput.model_validate({"_id": to_json(new_id)}) for new_id in new_ids
     ]
 
 

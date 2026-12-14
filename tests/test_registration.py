@@ -144,28 +144,12 @@ def test_list_tables_takes_no_parameters() -> None:
 @pytest.mark.parametrize(
     "identifier, columns",
     [
-        # Column names as the app tests' widget checks expect them (upper-cased)
-        (
-            "post_data",
-            [
-                ("New IDs", "action_result.data.*._id"),
-                ("Status", "action_result.data.*.status"),
-            ],
-        ),
-        (
-            "update_data",
-            [
-                ("Message", "action_result.data.*.message"),
-                ("Modified Count", "action_result.data.*.modified_count"),
-            ],
-        ),
-        (
-            "delete_data",
-            [
-                ("Message", "action_result.data.*.message"),
-                ("Deleted Count", "action_result.data.*.deleted_count"),
-            ],
-        ),
+        # Column names as the app tests' widget checks expect them (upper-cased).
+        # SDK tables can't show action_result.status or message, so legacy's
+        # Status and Message columns are gone; the counts read the summary
+        ("post_data", [("New IDs", "action_result.data.*._id")]),
+        ("update_data", [("Modified Count", "action_result.summary.modified_count")]),
+        ("delete_data", [("Deleted Count", "action_result.summary.deleted_count")]),
         ("list_tables", [("Collection Name", "action_result.data.*.collection")]),
         ("get_data", []),
     ],
@@ -214,6 +198,16 @@ def test_table_columns_match_legacy_and_the_app_tests(identifier, columns) -> No
 )
 def test_legacy_datapaths_are_kept(identifier, legacy_datapaths) -> None:
     assert legacy_datapaths <= _datapaths(identifier)
+
+
+@pytest.mark.parametrize("identifier", ["update_data", "delete_data"])
+def test_update_and_delete_data_store_no_data_rows(identifier) -> None:
+    # As legacy: the result is the message and the summary count
+    assert not any(p.startswith("action_result.data") for p in _datapaths(identifier))
+
+
+def test_post_data_rows_hold_only_the_new_id() -> None:
+    assert "action_result.data.*.status" not in _datapaths("post_data")
 
 
 def test_get_data_summary_datapaths() -> None:

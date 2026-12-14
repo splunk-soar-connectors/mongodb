@@ -17,7 +17,7 @@ from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
 from ..asset import Asset
-from ..consts import COLLECTION_CEF_TYPE, DELETE_DATA_SUCCESS
+from ..consts import COLLECTION_CEF_TYPE, DELETE_DATA_SUCCESS, UNACKNOWLEDGED_WRITE
 from ..mongodb_client import (
     MONGO_ERRORS,
     get_existing_collection,
@@ -35,24 +35,20 @@ class DeleteDataParams(Params):
 
 
 class DeleteDataOutput(ActionOutput):
-    # Legacy's table showed the action message and summary.deleted_count. SDK
-    # tables only show output fields, so both are stored on the row too.
-    # Field order sets the table column order: Message, then Deleted Count
-    message: str | None = OutputField(
-        example_values=[DELETE_DATA_SUCCESS], column_name="Message"
-    )
+    """Delete data stores no data rows, as legacy did: the result is the action
+    message and summary.deleted_count."""
+
+
+class DeleteDataSummary(ActionOutput):
+    # The table's Deleted Count column reads the summary, as legacy's did
     deleted_count: int | None = OutputField(
         example_values=[1], column_name="Deleted Count"
     )
 
 
-class DeleteDataSummary(ActionOutput):
-    deleted_count: int | None = OutputField(example_values=[1])
-
-
 def delete_data(
     params: DeleteDataParams, soar: SOARClient, asset: Asset
-) -> DeleteDataOutput:
+) -> list[DeleteDataOutput]:
     query = load_bson(params.filter, "filter")
 
     with open_database(asset) as database:
@@ -62,11 +58,17 @@ def delete_data(
         except MONGO_ERRORS as e:
             raise ActionFailure(f"Error deleting data: {e}") from e
 
+    if not result.acknowledged:
+        # With w=0, reading result.deleted_count raises: MongoDB reported no count
+        soar.set_message(
+            UNACKNOWLEDGED_WRITE.format(
+                what="delete", result="how many documents were deleted"
+            )
+        )
+        return []
     soar.set_summary(DeleteDataSummary(deleted_count=result.deleted_count))
     soar.set_message(DELETE_DATA_SUCCESS)
-    return DeleteDataOutput(
-        message=DELETE_DATA_SUCCESS, deleted_count=result.deleted_count
-    )
+    return []
 
 
 def delete_data_action(params: DeleteDataParams, soar: SOARClient, asset: Asset):
@@ -76,5 +78,4 @@ def delete_data_action(params: DeleteDataParams, soar: SOARClient, asset: Asset)
     try:
         return delete_data(params, soar, asset)
     except ActionFailure as e:
-        # Keep the error in the Message column, where legacy showed it
-        return failed_result("delete data", params, e, message_field="message")
+        return failed_result("delete data", params, e)

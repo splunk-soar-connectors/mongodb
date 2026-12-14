@@ -16,9 +16,6 @@
 # contextual actions can pass a collection name on (same as legacy).
 COLLECTION_CEF_TYPE = "mongodb collection"
 
-# Used by post data for its Status table column.
-STATUS_SUCCESS = "success"
-
 # Action messages, word for word from legacy: the app tests and playbooks may
 # match on them.
 # Used by src/test_connectivity.py.
@@ -33,6 +30,13 @@ UPDATE_DATA_SUCCESS = "Successfully updated data"
 DELETE_DATA_SUCCESS = "Successfully deleted data"
 # Used by src/actions/list_tables.py.
 LIST_TABLES_SUCCESS = "Successfully listed collections"
+
+# Used by post, update and delete data when the asset's write concern is w=0:
+# MongoDB then confirms nothing, so there is no count to report.
+UNACKNOWLEDGED_WRITE = (
+    "Sent the {what} without acknowledgement (write concern w=0), so MongoDB did "
+    "not confirm {result}"
+)
 
 # Used by src/actions/run_command.py. Commands that run when allow writes
 # is off, in lower case. They only read data or server status.

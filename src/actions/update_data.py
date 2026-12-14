@@ -17,7 +17,7 @@ from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
 from ..asset import Asset
-from ..consts import COLLECTION_CEF_TYPE, UPDATE_DATA_SUCCESS
+from ..consts import COLLECTION_CEF_TYPE, UPDATE_DATA_SUCCESS, UNACKNOWLEDGED_WRITE
 from ..mongodb_client import (
     MONGO_ERRORS,
     get_existing_collection,
@@ -36,24 +36,20 @@ class UpdateDataParams(Params):
 
 
 class UpdateDataOutput(ActionOutput):
-    # Legacy's table showed the action message and summary.modified_count. SDK
-    # tables only show output fields, so both are stored on the row too.
-    # Field order sets the table column order: Message, then Modified Count
-    message: str | None = OutputField(
-        example_values=[UPDATE_DATA_SUCCESS], column_name="Message"
-    )
+    """Update data stores no data rows, as legacy did: the result is the action
+    message and summary.modified_count."""
+
+
+class UpdateDataSummary(ActionOutput):
+    # The table's Modified Count column reads the summary, as legacy's did
     modified_count: int | None = OutputField(
         example_values=[1], column_name="Modified Count"
     )
 
 
-class UpdateDataSummary(ActionOutput):
-    modified_count: int | None = OutputField(example_values=[1])
-
-
 def update_data(
     params: UpdateDataParams, soar: SOARClient, asset: Asset
-) -> UpdateDataOutput:
+) -> list[UpdateDataOutput]:
     # Same order and messages as legacy: the update, then the filter
     update = load_bson(params.update, "data")
     query = load_bson(params.filter, "filter")
@@ -65,11 +61,17 @@ def update_data(
         except MONGO_ERRORS as e:
             raise ActionFailure(f"Error updating data: {e}") from e
 
+    if not result.acknowledged:
+        # With w=0, reading result.modified_count raises: MongoDB reported no count
+        soar.set_message(
+            UNACKNOWLEDGED_WRITE.format(
+                what="update", result="how many documents were updated"
+            )
+        )
+        return []
     soar.set_summary(UpdateDataSummary(modified_count=result.modified_count))
     soar.set_message(UPDATE_DATA_SUCCESS)
-    return UpdateDataOutput(
-        message=UPDATE_DATA_SUCCESS, modified_count=result.modified_count
-    )
+    return []
 
 
 def update_data_action(params: UpdateDataParams, soar: SOARClient, asset: Asset):
@@ -79,5 +81,4 @@ def update_data_action(params: UpdateDataParams, soar: SOARClient, asset: Asset)
     try:
         return update_data(params, soar, asset)
     except ActionFailure as e:
-        # Keep the error in the Message column, where legacy showed it
-        return failed_result("update data", params, e, message_field="message")
+        return failed_result("update data", params, e)

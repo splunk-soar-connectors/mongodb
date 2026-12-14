@@ -184,7 +184,7 @@ def test_read_only_commands_run_without_allow_writes(
         '{"delete": "people", "deletes": [{"q": {}, "limit": 0}]}',
         '{"drop": "people"}',
         '{"dropDatabase": 1}',
-        '{"createUser": "x", "pwd": "y", "roles": []}',
+        '{"createUser": "x", "roles": []}',
         '{"mapReduce": "people"}',
         '{"findAndModify": "people"}',
         '{"update": "people"}',
@@ -255,6 +255,35 @@ def test_allow_writes_runs_write_commands(commands, soar, asset) -> None:
     )
 
     assert next(iter(commands[0])) == "createIndexes"
+
+
+@pytest.mark.parametrize("allow_writes", [True, False])
+@pytest.mark.parametrize(
+    "command",
+    [
+        '{"createUser": "x", "pwd": "y", "roles": []}',  # pragma: allowlist secret
+        '{"updateUser": "x", "PWD": "y"}',  # pragma: allowlist secret
+    ],
+)
+def test_a_command_with_a_password_is_not_run(
+    commands, soar, asset, command, allow_writes
+) -> None:
+    # SOAR stores the command with the action run, unencrypted
+    with pytest.raises(ActionFailure, match=r"A command with a password \(pwd\)"):
+        run_command(_params(command, allow_writes=allow_writes), soar, asset)
+
+    assert commands == []
+
+
+def test_a_document_field_called_pwd_is_fine(commands, soar, asset) -> None:
+    # Only the command's own pwd holds a password; inserted data may use the name
+    run_command(
+        _write('{"insert": "people", "documents": [{"pwd": "not a secret"}]}'),
+        soar,
+        asset,
+    )
+
+    assert len(commands) == 1
 
 
 def test_allow_writes_runs_an_aggregate_with_out(commands, soar, asset) -> None:

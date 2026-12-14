@@ -113,6 +113,14 @@ def parse_command(text: str) -> dict[str, Any]:
             f"Invalid command name: '{name}'. The first key of command must be a "
             "MongoDB command name such as 'count' or 'dbStats'."
         )
+    # createUser and updateUser take the password in pwd. SOAR stores the command
+    # with the action run, unencrypted, so a command with a password isn't run
+    if any(str(key).lower() == "pwd" for key in command):
+        raise ActionFailure(
+            "A command with a password (pwd) can't be run: SOAR stores the command "
+            "with the action run, unencrypted. Create or change MongoDB users "
+            "outside SOAR."
+        )
     return command
 
 
