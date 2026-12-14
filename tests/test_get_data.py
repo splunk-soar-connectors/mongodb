@@ -15,8 +15,10 @@
 
 import datetime
 
+import mongomock
 import pytest
 from bson import ObjectId
+from bson.errors import InvalidBSON
 from soar_sdk.action_results import ActionResult
 from soar_sdk.exceptions import ActionFailure
 
@@ -139,6 +141,56 @@ def test_failed_get_keeps_its_parameters(mongo, collection, soar, asset) -> None
     assert result.get_param() == {"collection": "nonexistent", "filter": ""}
     # The SDK names the action in front of the message, as for any failure
     assert result.get_message().endswith(": Specified collection does not exist")
+    assert result.get_data() == []
+
+
+def test_a_read_error_partway_keeps_the_documents_already_read(
+    mongo, collection, monkeypatch, soar, asset
+) -> None:
+    # Like a document pymongo can't decode in a later batch: legacy kept the
+    # rows it had read, under a failed status
+    def find(self, *args, **kwargs):
+        yield {"_id": OID, "n": 1}
+        yield {"_id": 2, "n": 2}
+        raise InvalidBSON("year 275760 is out of range")
+
+    monkeypatch.setattr(mongomock.Collection, "find", find)
+
+    result = get_data_action(
+        GetDataParams(collection=COLLECTION, filter=""), soar, asset
+    )
+
+    assert result.get_status() is False
+    assert result.get_message().endswith(
+        ": Error fetching data: year 275760 is out of range"
+    )
+    assert result.get_param() == {"collection": COLLECTION, "filter": ""}
+    assert result.get_data() == [
+        {"_id": {"$oid": str(OID)}, "n": 1},
+        {"_id": 2, "n": 2},
+    ]
+
+
+def test_a_read_error_on_the_first_batch_keeps_no_rows(
+    mongo, collection, monkeypatch, soar, asset
+) -> None:
+    monkeypatch.setattr(
+        mongomock.Collection,
+        "find",
+        lambda self, *a, **k: iter_raising(InvalidBSON("year 275760 is out of range")),
+    )
+
+    result = get_data_action(
+        GetDataParams(collection=COLLECTION, filter=""), soar, asset
+    )
+
+    assert result.get_status() is False
+    assert result.get_data() == []
+
+
+def iter_raising(error: Exception):
+    raise error
+    yield  # makes this a generator, so the error comes while reading
 
 
 def test_a_document_field_called_id_is_never_read_as_its_id() -> None:

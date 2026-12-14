@@ -11,6 +11,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from typing import Any
+
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import ActionOutput, OutputField
 from soar_sdk.exceptions import ActionFailure
@@ -45,6 +47,14 @@ class GetDataSummary(ActionOutput):
     message: str | None = OutputField(example_values=[GET_DATA_SUCCESS])
 
 
+class ReadFailure(ActionFailure):
+    """Reading stopped partway. Keeps the documents read before the error."""
+
+    def __init__(self, message: str, documents: list[dict[str, Any]]) -> None:
+        super().__init__(message)
+        self.documents = documents
+
+
 def get_data(
     params: GetDataParams, soar: SOARClient, asset: Asset
 ) -> list[GetDataOutput]:
@@ -53,10 +63,16 @@ def get_data(
 
     with open_database(asset) as database:
         collection = get_existing_collection(database, params.collection)
+        documents: list[dict[str, Any]] = []
         try:
-            documents = [to_json(document) for document in collection.find(query)]
+            for document in collection.find(query):
+                documents.append(to_json(document))
         except MONGO_ERRORS as e:
-            raise ActionFailure(f"Error fetching data: {e}") from e
+            # As legacy did, the failed result keeps the documents already read.
+            # pymongo reads in batches (101 documents, then larger ones), so a
+            # document it can't decode, such as a date past year 9999, loses
+            # the rest of its batch too.
+            raise ReadFailure(f"Error fetching data: {e}", documents) from e
 
     # Legacy set only the summary, and left the message to be built from it
     soar.set_summary(
@@ -72,4 +88,5 @@ def get_data_action(params: GetDataParams, soar: SOARClient, asset: Asset):
     try:
         return get_data(params, soar, asset)
     except ActionFailure as e:
-        return failed_result("get data", params, e)
+        documents = e.documents if isinstance(e, ReadFailure) else None
+        return failed_result("get data", params, e, data=documents)

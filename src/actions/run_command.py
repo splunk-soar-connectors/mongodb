@@ -264,6 +264,11 @@ def run_command(
         except MONGO_ERRORS as e:
             raise ActionFailure(f"Error running the {name} command: {e}") from e
         more_results = _close_cursor(database, reply, options)
+    if more_results:
+        # The cursor was closed (or, if the close missed, is still owned by
+        # this run's session), so no playbook can fetch more with its ID.
+        # 0 is MongoDB's "no more results"; the message says there were more.
+        reply["cursor"]["id"] = 0
 
     for field in RUN_COMMAND_INTERNAL_REPLY_FIELDS:
         reply.pop(field, None)

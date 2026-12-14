@@ -72,8 +72,8 @@ the action with the server's message, and so does a write whose reply lists `wri
 asset; with **allow_writes** checked, commands run on the primary. A reply with a cursor holds only
 the first batch of results: up to 101 documents for `find` and `aggregate` by default, and for
 `listCollections` and `listIndexes` all of them unless the command sets `cursor.batchSize`. When
-more results were available, the action message says so and `response.cursor.id` is not 0; use
-**get data** to read a whole collection. When a write fails, the server's reply (for example `n`
+more results were available, the action message says so; the app closes the cursor, so
+`response.cursor.id` is 0. Use **get data** to read a whole collection. When a write fails, the server's reply (for example `n`
 and `writeErrors`) is still stored in **response**.
 
 With **allow_writes** checked, a command can drop collections or manage users, so give the asset a

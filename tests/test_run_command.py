@@ -568,6 +568,8 @@ def test_open_cursor_is_closed(reply, soar, asset) -> None:
     assert "read_preference" in kwargs
     # The reply still has the first batch, and the message says there was more
     assert _reply(output)["cursor"]["firstBatch"] == [{"a": 1}]
+    # The closed cursor's ID can't fetch more, so it is not handed on
+    assert _reply(output)["cursor"]["id"] == 0
     assert soar.message == (
         "Ran the find command. The reply holds only the first batch of results; "
         "more may be available"
@@ -625,3 +627,5 @@ def test_failure_to_close_a_cursor_is_ignored(mongo, monkeypatch, soar, asset) -
     output = run_command(_params('{"find": "people"}'), soar, asset)
 
     assert _reply(output)["ok"] == 1.0
+    # Another run's session can't use it either, so it is cleared all the same
+    assert _reply(output)["cursor"]["id"] == 0
