@@ -72,7 +72,7 @@ def _auth_fields(asset: Asset) -> dict[str, Any]:
 
 
 def _check_host_has_no_password(host: str) -> None:
-    """Fail when a mongodb:// Host has a password, e.g. mongodb://user:pass@host.
+    """Fail when a mongodb:// Host has a password after the user name and a colon.
 
     Host is a plain asset field, so a password in it would be stored and shown
     unencrypted. A username alone is fine and is used.

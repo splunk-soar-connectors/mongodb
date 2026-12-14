@@ -278,7 +278,7 @@ def test_a_command_with_a_password_is_not_run(
 def test_a_document_field_called_pwd_is_fine(commands, soar, asset) -> None:
     # Only the command's own pwd holds a password; inserted data may use the name
     run_command(
-        _write('{"insert": "people", "documents": [{"pwd": "not a secret"}]}'),
+        _write('{"insert": "people", "documents": [{"pwd": 1}]}'),
         soar,
         asset,
     )
