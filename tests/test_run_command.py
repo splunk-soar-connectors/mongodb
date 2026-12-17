@@ -18,6 +18,7 @@ mongomock only implements the ping command, so the other tests replace
 Database.command with a fake that records the command and returns a reply.
 """
 
+import json
 from typing import Any
 
 import mongomock
@@ -272,6 +273,23 @@ def test_a_command_with_a_password_is_not_run(
     with pytest.raises(ActionFailure, match=r"A command with a password \(pwd\)"):
         run_command(_params(command, allow_writes=allow_writes), soar, asset)
 
+    assert commands == []
+
+
+def test_a_refused_password_is_masked_in_the_stored_parameters(
+    commands, soar, asset
+) -> None:
+    command = (
+        '{"createUser": "x", "pwd": "s3cret", "roles": []}'  # pragma: allowlist secret
+    )
+
+    result = run_command_action(_write(command), soar, asset)
+
+    assert result.get_status() is False
+    stored = result.get_param()["command"]
+    assert "s3cret" not in stored
+    assert json.loads(stored) == {"createUser": "x", "pwd": "*****", "roles": []}
+    assert result.get_param()["allow_writes"] is True
     assert commands == []
 
 

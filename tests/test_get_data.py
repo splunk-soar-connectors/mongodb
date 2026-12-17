@@ -28,6 +28,7 @@ from src.actions.get_data import (
     get_data,
     get_data_action,
 )
+from src.mongodb_client import to_json
 
 from .conftest import COLLECTION
 
@@ -169,6 +170,31 @@ def test_a_read_error_partway_keeps_the_documents_already_read(
         {"_id": {"$oid": str(OID)}, "n": 1},
         {"_id": 2, "n": 2},
     ]
+
+
+def test_a_document_that_cant_be_converted_says_so_and_keeps_earlier_rows(
+    mongo, collection, monkeypatch, soar, asset
+) -> None:
+    def failing_to_json(document):
+        if document["_id"] == 2:
+            raise ValueError("cannot convert")
+        return to_json(document)
+
+    monkeypatch.setattr(
+        mongomock.Collection, "find", lambda *a, **k: iter([{"_id": 1}, {"_id": 2}])
+    )
+    monkeypatch.setattr("src.actions.get_data.to_json", failing_to_json)
+
+    result = get_data_action(
+        GetDataParams(collection=COLLECTION, filter=""), soar, asset
+    )
+
+    assert result.get_status() is False
+    # Legacy's message for this case
+    assert result.get_message().endswith(
+        ": Error serializing query results: cannot convert"
+    )
+    assert result.get_data() == [{"_id": 1}]
 
 
 def test_a_read_error_on_the_first_batch_keeps_no_rows(

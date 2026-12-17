@@ -49,6 +49,14 @@ class PostDataOutput(DocumentOutput):
     )
 
 
+class InsertFailure(ActionFailure):
+    """A list insert that stopped partway. Keeps the IDs of the documents written."""
+
+    def __init__(self, message: str, new_ids: list[Any]) -> None:
+        super().__init__(message)
+        self.new_ids = new_ids
+
+
 def _insert_failure(details: dict[str, Any]) -> str:
     """Say which document failed and how many were written before it.
 
@@ -88,7 +96,14 @@ def post_data(
                 result = collection.insert_many(data)
                 new_ids = result.inserted_ids
         except BulkWriteError as e:
-            raise ActionFailure(_insert_failure(e.details)) from e
+            # Only insert_many raises this. It inserts in order and stops at the
+            # first error, so the first nInserted documents are the ones written;
+            # pymongo gave each an _id before sending it
+            written = (
+                data[: e.details.get("nInserted", 0)] if isinstance(data, list) else []
+            )
+            new_ids = [doc["_id"] for doc in written if "_id" in doc]
+            raise InsertFailure(_insert_failure(e.details), new_ids) from e
         except MONGO_ERRORS as e:
             raise ActionFailure(f"Unable to add to database: {e}") from e
 
@@ -112,6 +127,13 @@ def post_data_action(params: PostDataParams, soar: SOARClient, asset: Asset):
     try:
         return post_data(params, soar, asset)
     except ActionFailure as e:
-        # No data row, as legacy: a row without _id would put None into
-        # data.*._id, which playbooks feed into later filters
-        return failed_result("post data", params, e)
+        # When part of a list was written, one row per written document, so a
+        # playbook can find or remove them. Otherwise no row, as legacy: a row
+        # without _id would put None into data.*._id, which playbooks feed into
+        # later filters
+        rows = (
+            [{"_id": to_json(new_id)} for new_id in e.new_ids]
+            if isinstance(e, InsertFailure)
+            else None
+        )
+        return failed_result("post data", params, e, data=rows)

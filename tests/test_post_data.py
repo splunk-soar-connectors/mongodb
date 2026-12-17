@@ -30,6 +30,8 @@ from src.actions.post_data import (
 
 from .conftest import COLLECTION, raise_error
 
+OID = ObjectId("5a345b47f059c578423564b4")
+
 
 def _params(data: str, collection: str = COLLECTION) -> PostDataParams:
     return PostDataParams(collection=collection, data=data)
@@ -151,6 +153,36 @@ def test_a_partial_insert_says_which_document_failed_and_how_many_were_written(
     )
     assert error.value.message.endswith(". 1 document(s) written.")
     assert [d["_id"] for d in mongo.database()[COLLECTION].find()] == [2, 1]
+
+
+def test_a_partial_insert_stores_a_row_for_each_document_written(
+    mongo, soar, asset
+) -> None:
+    mongo.database()[COLLECTION].insert_one({"_id": 2})
+
+    result = post_data_action(
+        _params('[{"_id": 1}, {"_id": 2}, {"_id": 3}]'), soar, asset
+    )
+
+    assert result.get_status() is False
+    assert result.get_message().endswith(". 1 document(s) written.")
+    assert result.get_data() == [{"_id": 1}]
+
+
+def test_a_partial_insert_stores_the_ids_mongodb_added(
+    mongo, soar, asset, monkeypatch
+) -> None:
+    # pymongo gives each document an ObjectId _id before sending it
+    def insert_many(self, documents, *args, **kwargs):
+        for document in documents:
+            document["_id"] = OID
+        raise BulkWriteError({"writeErrors": [{"index": 1}], "nInserted": 1})
+
+    monkeypatch.setattr(mongomock.Collection, "insert_many", insert_many)
+
+    result = post_data_action(_params('[{"a": 1}, {"a": 2}]'), soar, asset)
+
+    assert result.get_data() == [{"_id": {"$oid": str(OID)}}]
 
 
 def test_a_write_concern_error_is_reported(mongo, soar, asset, monkeypatch) -> None:

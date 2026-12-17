@@ -64,14 +64,21 @@ def get_data(
     with open_database(asset) as database:
         collection = get_existing_collection(database, params.collection)
         documents: list[dict[str, Any]] = []
+        # As legacy did, a failed result keeps the documents already read.
+        # pymongo reads in batches (101 documents, then larger ones), so a
+        # document it can't decode, such as a date past year 9999, loses the
+        # rest of its batch too.
         try:
             for document in collection.find(query):
-                documents.append(to_json(document))
+                try:
+                    documents.append(to_json(document))
+                except MONGO_ERRORS as e:
+                    # Legacy's message for a document it couldn't convert.
+                    # ReadFailure isn't a MONGO_ERRORS, so it passes the outer except
+                    raise ReadFailure(
+                        f"Error serializing query results: {e}", documents
+                    ) from e
         except MONGO_ERRORS as e:
-            # As legacy did, the failed result keeps the documents already read.
-            # pymongo reads in batches (101 documents, then larger ones), so a
-            # document it can't decode, such as a date past year 9999, loses
-            # the rest of its batch too.
             raise ReadFailure(f"Error fetching data: {e}", documents) from e
 
     # Legacy set only the summary, and left the message to be built from it

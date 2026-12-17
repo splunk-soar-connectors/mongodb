@@ -19,6 +19,7 @@ first key is the command name. Only read-only commands run unless allow writes
 is on.
 """
 
+import json
 import re
 from contextlib import nullcontext, suppress
 from typing import Any
@@ -100,6 +101,14 @@ class RunCommandSummary(ActionOutput):
     command: str | None = OutputField(example_values=["count"])
 
 
+class PasswordCommandFailure(ActionFailure):
+    """A command with a password. Keeps the command with the password masked."""
+
+    def __init__(self, message: str, masked_command: str) -> None:
+        super().__init__(message)
+        self.masked_command = masked_command
+
+
 def parse_command(text: str) -> dict[str, Any]:
     """Return the command document; MongoDB reads its first key as the command."""
     command = load_bson(text, "command")
@@ -116,10 +125,15 @@ def parse_command(text: str) -> dict[str, Any]:
     # createUser and updateUser take the password in pwd. SOAR stores the command
     # with the action run, unencrypted, so a command with a password isn't run
     if any(str(key).lower() == "pwd" for key in command):
-        raise ActionFailure(
+        masked = {
+            key: "*****" if str(key).lower() == "pwd" else value
+            for key, value in command.items()
+        }
+        raise PasswordCommandFailure(
             "A command with a password (pwd) can't be run: SOAR stores the command "
             "with the action run, unencrypted. Create or change MongoDB users "
-            "outside SOAR."
+            "outside SOAR.",
+            json.dumps(to_json(masked)),
         )
     return command
 
@@ -219,8 +233,9 @@ def _close_cursor(
     limit, so an unreachable server can't hold up a command that already ran.
     With a primary read preference it reaches the server that holds the cursor;
     with a secondary or nearest one pymongo may pick another member, which
-    reports the cursor as not found. The server then closes the cursor after 10
-    minutes idle (unless the command set noCursorTimeout).
+    reports the cursor as not found. The cursor belongs to this run's session,
+    so the server closes it once that session ends or expires (by default after
+    30 minutes idle).
     """
     cursor = reply.get("cursor")
     if not isinstance(cursor, dict) or not cursor.get("id"):
@@ -306,4 +321,7 @@ def run_command_action(params: RunCommandParams, soar: SOARClient, asset: Asset)
             if isinstance(e, WriteErrorFailure)
             else None
         )
+        if isinstance(e, PasswordCommandFailure):
+            # Don't store the password in the result's parameters either
+            params = params.model_copy(update={"command": e.masked_command})
         return failed_result("run command", params, e, data=data)
