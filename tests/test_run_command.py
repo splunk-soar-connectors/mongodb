@@ -314,8 +314,18 @@ def test_allow_writes_runs_an_aggregate_with_out(commands, soar, asset) -> None:
     assert len(commands) == 1
 
 
-def test_allow_writes_is_off_by_default() -> None:
-    assert RunCommandParams(command='{"ping": 1}').allow_writes is False
+@pytest.mark.parametrize("values", [{}, {"allow_writes": None}])
+def test_a_blank_allow_writes_is_off_and_stored_as_false(
+    commands, soar, asset, values
+) -> None:
+    params = RunCommandParams(command='{"drop": "people"}', **values)
+
+    result = run_command_action(params, soar, asset)
+
+    assert result.get_status() is False
+    assert "Turn on allow writes" in result.get_message()
+    assert result.get_param()["allow_writes"] is False
+    assert commands == []
 
 
 def test_none_from_a_playbook_means_the_defaults(commands, soar, asset) -> None:

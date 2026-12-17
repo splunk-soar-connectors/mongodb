@@ -25,10 +25,9 @@ from contextlib import nullcontext, suppress
 from typing import Any
 
 import pymongo
-from pydantic import ConfigDict, field_validator
 from pymongo.database import Database
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, OutputField, PermissiveActionOutput
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -56,7 +55,7 @@ class RunCommandParams(Params):
         ),
         required=True,
     )
-    allow_writes: bool = Param(
+    allow_writes: bool | None = Param(
         description=(
             "Run any command the asset's MongoDB user is allowed to run, including "
             "ones that change data or settings, such as insert, update, delete, drop "
@@ -73,21 +72,13 @@ class RunCommandParams(Params):
         required=False,
     )
 
-    # A playbook can pass None for a blank checkbox; it means off
-    @field_validator("allow_writes", mode="before")
-    @classmethod
-    def _none_is_off(cls, value: Any) -> Any:
-        return False if value is None else value
 
-
-class CommandReplyOutput(ActionOutput):
+class CommandReplyOutput(PermissiveActionOutput):
     """The server's reply, as MongoDB Extended JSON.
 
     Each command replies with its own fields (n, cursor, values, ...), so every
     field is kept; only ok, which every reply has, is declared.
     """
-
-    model_config = ConfigDict(populate_by_name=True, extra="allow")
 
     ok: float | None = OutputField(example_values=[1.0])
 
@@ -311,6 +302,8 @@ def run_command_action(params: RunCommandParams, soar: SOARClient, asset: Asset)
     """Run a MongoDB database command on the asset's database"""
     # Registered as "run command" (see register_actions). No return
     # annotation on purpose: the output schema comes from output_class.
+    # A playbook can pass None for a blank checkbox; it means off
+    params = params.model_copy(update={"allow_writes": params.allow_writes is True})
     try:
         return run_command(params, soar, asset)
     except ActionFailure as e:
