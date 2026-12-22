@@ -27,6 +27,7 @@ from ..asset import Asset
 from .run_command import RunCommandParams, run_command
 
 _RUN_COMMAND_FIELDS = frozenset(RunCommandParams.model_fields)
+_MAKE_REQUEST_FIELDS = frozenset({"body", "endpoint", "http_method"})
 
 
 def _parse_body(body: str | None) -> RunCommandParams:
@@ -70,6 +71,14 @@ def make_request(
     params: MakeRequestParams, soar: SOARClient, asset: Asset
 ) -> MakeRequestOutput:
     """Run a command from a JSON body with the same contract as run command."""
+    extra_params = sorted(set(params.model_fields_set) - _MAKE_REQUEST_FIELDS)
+    if extra_params:
+        names = ", ".join(extra_params)
+        raise ActionFailure(f"Unsupported make request parameter(s): {names}")
+
+    if params.http_method != "POST" or params.endpoint != "/run_command":
+        raise ActionFailure("Use POST /run_command; put command parameters in body")
+
     command_params = _parse_body(params.body)
     output = run_command(command_params, soar, asset)
     response_body = json.dumps(

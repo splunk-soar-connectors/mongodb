@@ -73,8 +73,9 @@ like every action parameter, so a command with a password (the `pwd` of `createU
 
 ### Make Request
 
-The SDK **make request** action runs the same MongoDB database command as **run command**. Put a
-JSON object in **body** with only the run command parameters, for example:
+The SDK **make request** action runs the same MongoDB database command as **run command**. Set
+**HTTP method** to `POST` and **endpoint** to `/run_command`. Put a JSON object in **body** with only
+the run command parameters, for example:
 
 ```json
 {"command":"{\"ping\":1}","allow_writes":false,"timeout":10}
@@ -82,7 +83,7 @@ JSON object in **body** with only the run command parameters, for example:
 
 **command** is required. **allow_writes** and **timeout** are optional and use the same behavior as
 in **run command**. Any other body property is rejected. The response body contains the run command
-output as JSON.
+output as JSON. Other make request parameters, such as headers or query parameters, are rejected.
 
 ## PyMongo
 
