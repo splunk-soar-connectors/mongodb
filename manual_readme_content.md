@@ -71,6 +71,19 @@ MongoDB user with only the roles your playbooks need. The command is stored with
 like every action parameter, so a command with a password (the `pwd` of `createUser` or
 `updateUser`) is not run; create or change MongoDB users outside SOAR.
 
+### Make Request
+
+The SDK **make request** action runs the same MongoDB database command as **run command**. Put a
+JSON object in **body** with only the run command parameters, for example:
+
+```json
+{"command":"{\"ping\":1}","allow_writes":false,"timeout":10}
+```
+
+**command** is required. **allow_writes** and **timeout** are optional and use the same behavior as
+in **run command**. Any other body property is rejected. The response body contains the run command
+output as JSON.
+
 ## PyMongo
 
 This app uses the PyMongo module, written by Bernie Hackett and is licensed under the Apache

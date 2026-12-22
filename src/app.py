@@ -15,6 +15,7 @@ from soar_sdk.abstract import SOARClient
 from soar_sdk.app import App
 
 from .actions import register_actions
+from .actions.make_request import make_request
 from .asset import Asset
 from .test_connectivity import run_test_connectivity
 
@@ -40,7 +41,9 @@ def create_mongodb_app() -> App:
         """Validate the asset configuration for connectivity using supplied configuration"""
         run_test_connectivity(soar, asset)
 
-    return register_actions(app)
+    register_actions(app)
+    app.make_request()(make_request)
+    return app
 
 
 app: App = create_mongodb_app()
