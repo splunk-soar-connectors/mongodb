@@ -52,7 +52,9 @@ class MongodbConnector(BaseConnector):
         #  in a get, update, or delete
         collections = self._db.list_collection_names()
         if collection not in collections:
-            return action_result.set_status(phantom.APP_ERROR, "Specified collection does not exist")
+            return action_result.set_status(
+                phantom.APP_ERROR, "Specified collection does not exist"
+            )
         return phantom.APP_SUCCESS
 
     def _handle_test_connectivity(self, param):
@@ -63,7 +65,9 @@ class MongodbConnector(BaseConnector):
             self._client.admin.command("ismaster")
         except Exception as e:
             self.save_progress("Test connectivity failed")
-            return action_result.set_status(phantom.APP_ERROR, "Unable to establish connection to MongoDB server", e)
+            return action_result.set_status(
+                phantom.APP_ERROR, "Unable to establish connection to MongoDB server", e
+            )
 
         self.save_progress("Getting db names")
         try:
@@ -93,7 +97,9 @@ class MongodbConnector(BaseConnector):
         elif isinstance(data, dict):
             add_method = self._db[collection].insert_one
         else:
-            return action_result.set_status(phantom.APP_ERROR, "Unable to post data, must be either dict or list")
+            return action_result.set_status(
+                phantom.APP_ERROR, "Unable to post data, must be either dict or list"
+            )
 
         try:
             result = add_method(data)
@@ -134,14 +140,20 @@ class MongodbConnector(BaseConnector):
             try:
                 action_result.add_data(self._encode_to_json_dict(result))
             except Exception as e:
-                return action_result.set_status(phantom.APP_ERROR, "Error serializing query results", e)
+                return action_result.set_status(
+                    phantom.APP_ERROR, "Error serializing query results", e
+                )
 
         try:
             record_count = self._db[collection].count_documents(query or {})
         except Exception as e:
-            return action_result.set_status(phantom.APP_ERROR, "Error returning record count from query", e)
+            return action_result.set_status(
+                phantom.APP_ERROR, "Error returning record count from query", e
+            )
 
-        action_result.update_summary({"total_records": record_count, "message": "Successfully got data"})
+        action_result.update_summary(
+            {"total_records": record_count, "message": "Successfully got data"}
+        )
         return action_result.set_status(phantom.APP_SUCCESS)
 
     def _handle_delete_data(self, param):
@@ -252,7 +264,9 @@ class MongodbConnector(BaseConnector):
             auth_fields_dict = {}
 
         try:
-            self._client = pymongo.MongoClient(host, username=username, password=password, **auth_fields_dict)
+            self._client = pymongo.MongoClient(
+                host, username=username, password=password, **auth_fields_dict
+            )
             self._db = self._client[self._db_name]
         except Exception as e:
             self.save_progress(str(e))
@@ -278,7 +292,9 @@ def main():
     argparser.add_argument("input_test_json", help="Input Test JSON file")
     argparser.add_argument("-u", "--username", help="username", required=False)
     argparser.add_argument("-p", "--password", help="password", required=False)
-    argparser.add_argument("-v", "--verify", action="store_true", help="verify", required=False, default=False)
+    argparser.add_argument(
+        "-v", "--verify", action="store_true", help="verify", required=False, default=False
+    )
 
     args = argparser.parse_args()
     session_id = None
@@ -312,7 +328,9 @@ def main():
             headers["Referer"] = login_url
 
             print("Logging into Platform to get the session id")
-            r2 = requests.post(login_url, verify=verify, data=data, headers=headers, timeout=timeout)
+            r2 = requests.post(
+                login_url, verify=verify, data=data, headers=headers, timeout=timeout
+            )
             session_id = r2.cookies["sessionid"]
         except Exception as e:
             print("Unable to get session id from the platform. Error: " + str(e))
