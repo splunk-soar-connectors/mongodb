@@ -14,11 +14,11 @@
     "utctime_updated": "2026-07-20T18:31:38.483783Z",
     "package_name": "phantom_mongodb",
     "main_module": "mongodb_connector.py",
-    "python_version": "3.9, 3.13",
+    "python_version": "3.13",
     "fips_compliant": true,
-    "min_phantom_version": "6.3.0",
+    "min_phantom_version": "7.0.0",
     "latest_tested_versions": [
-        "On-prem db version v3.6.0"
+        "MongoDB Community Server 8.0.40"
     ],
     "app_wizard_version": "1.0.0",
     "configuration": {
@@ -518,18 +518,6 @@
             "versions": "EQ(*)"
         }
     ],
-    "pip39_dependencies": {
-        "wheel": [
-            {
-                "module": "dnspython",
-                "input_file": "wheels/py3/dnspython-2.7.0-py3-none-any.whl"
-            },
-            {
-                "module": "pymongo",
-                "input_file": "wheels/py39/pymongo-4.14.0-cp39-cp39-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
-            }
-        ]
-    },
     "pip313_dependencies": {
         "wheel": [
             {
@@ -538,7 +526,8 @@
             },
             {
                 "module": "pymongo",
-                "input_file": "wheels/py313/pymongo-4.14.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+                "input_file": "wheels/py313/pymongo-4.20.3-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+                "input_file_aarch64": "wheels/py313/pymongo-4.20.3-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
             }
         ]
     }
