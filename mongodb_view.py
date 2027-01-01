@@ -1,4 +1,4 @@
-# File: mongodb_view.py
+# This source file is mongodb_view.py.
 #
 # Copyright (c) 2018-2026 Splunk Inc.
 #
